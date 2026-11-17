@@ -98,6 +98,12 @@ order matches input order.
 - **Warm/draw gate** (invariant 4): textures are made on the event loop
   and drawn no earlier than the next frame. Every visible-state change
   damages old and new geometry; hover damages without rewarming.
+- **Bar damage rides a frame:** a title's or the minute's change is held
+  and damages the strip at `RENDER_PRE` of the next frame that renders
+  for another reason (its damage ring already changed), or after 50 ms
+  in a frame of its own. A client waiting on frame callbacks keeps the
+  frame loop ticking, so damage put straight in the ring would flip for
+  the bar alone between a video's frames.
 - A warm can be scoped to one monitor and layer. A stale rewarm (a draw
   found a texture missing) forces every layer, at most 8 times in a row.
 - **Glass repaints whole**: a partial repaint of live blur samples the

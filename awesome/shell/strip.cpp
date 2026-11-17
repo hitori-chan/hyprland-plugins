@@ -502,10 +502,76 @@ namespace Awesome::Shell {
         return L;
     }
 
+    // A title or the minute's clock is a change nobody waits on: its damage
+    // is held here and rides the first frame that renders on that monitor
+    // for another reason (its damage ring already changed, so the frame
+    // flips anyway: a playing video's, a terminal's, the pointer's), and a
+    // monitor that renders none within RIDE_WITHIN gets one then. Damage
+    // put straight in the ring would not wait: a client waiting on frame
+    // callbacks keeps the compositor's frame loop ticking at the panel's
+    // rate, and the next tick would flip for the bar alone. A frame of its
+    // own between a video's frames is not free: a whole composite, and on
+    // Apple's ProMotion panel the video's next frames start a subframe late
+    // and drop. 50 ms: a 20 fps video's frame; a title that late still
+    // reads as instant.
+    static constexpr auto             RIDE_WITHIN = std::chrono::milliseconds(50);
+    static SP<CEventLoopTimer>        rideTimer;
+    static bool                       rideArmed = false;
+    static std::vector<PHLMONITORREF> riding; // the strip's damage is held for a frame there
+
+    // the held damage into `M`'s ring (CMonitor::addDamage's box, without its
+    // frame request): the frame being made, or the one asked for, draws it
+    static void rideInto(const PHLMONITOR& M) {
+        if (M->m_cursorZoom->value() != 1.f) {
+            M->m_damage.damageEntire();
+            return;
+        }
+        const double H = barHeight(M);
+        M->m_damage.damage(CBox{0, 0, M->logicalBox().w, Menubar::isOpen ? H * 2 : H}.scale(M->m_scale).round());
+    }
+
+    static void rideBars() {
+        if (!g_pHyprRenderer)
+            return;
+        if (!rideTimer) {
+            damageBars();
+            return;
+        }
+        for (const auto& M : State::monitorState()->monitors())
+            if (!M->isMirror() && std::ranges::none_of(riding, [&](const auto& r) { return r.lock() == M; }))
+                riding.emplace_back(M);
+        if (!riding.empty() && !rideArmed) {
+            rideArmed = true;
+            rideTimer->updateTimeout(RIDE_WITHIN);
+        }
+    }
+
+    // RENDER_PRE, before the renderer reads the ring: a frame other damage
+    // asked for carries the held damage
+    static void rideFrame(const Event::SRenderStageEvent& ev) {
+        if (ev.stage != RENDER_PRE || !ev.monitor || riding.empty() || !ev.monitor->m_damage.hasChanged())
+            return;
+        const auto IT = std::ranges::find_if(riding, [&](const auto& r) { return r.lock() == ev.monitor; });
+        if (IT == riding.end())
+            return;
+        riding.erase(IT);
+        rideInto(ev.monitor);
+    }
+
+    static void rideDue() {
+        rideArmed = false;
+        for (const auto& R : riding)
+            if (const auto M = R.lock()) {
+                rideInto(M);
+                M->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_DAMAGE);
+            }
+        riding.clear();
+    }
+
     // A title is the one bar input a client drives at will: a terminal or a
     // player can retitle every frame or faster. Titles warm the strip
     // alone, at most once per TITLE_GAP: the first at once, a burst's last
-    // one gap after.
+    // one gap after; their damage rides (above).
     static constexpr auto                 TITLE_GAP = std::chrono::milliseconds(16);
     static SP<CEventLoopTimer>            titleTimer;
     static bool                           titleArmed = false;
@@ -515,7 +581,12 @@ namespace Awesome::Shell {
         titleArmed    = false;
         lastTitleWarm = std::chrono::steady_clock::now();
         Awesome::Canvas::inst().warmAll(nullptr, &stripLayer());
-        damageBars();
+        rideBars();
+    }
+
+    void clockChanged() {
+        warmBars();
+        rideBars();
     }
 
     void titleChanged() {
@@ -536,13 +607,21 @@ namespace Awesome::Shell {
         if (g_pEventLoopManager) {
             titleTimer = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { titleWarm(); }, nullptr);
             g_pEventLoopManager->addTimer(titleTimer);
+            rideTimer = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { rideDue(); }, nullptr);
+            g_pEventLoopManager->addTimer(rideTimer);
         }
+        supervisor().listen(Event::bus()->m_events.render.stage, [](const Event::SRenderStageEvent& ev) { rideFrame(ev); });
     }
     void stripExit() {
         if (titleTimer && g_pEventLoopManager)
             g_pEventLoopManager->removeTimer(titleTimer);
+        if (rideTimer && g_pEventLoopManager)
+            g_pEventLoopManager->removeTimer(rideTimer);
         titleTimer.reset();
+        rideTimer.reset();
         titleArmed = false;
+        rideArmed  = false;
+        riding.clear();
         stripLayer().exit();
     }
 

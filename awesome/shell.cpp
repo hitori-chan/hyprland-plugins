@@ -34,7 +34,7 @@ namespace Awesome::Shell {
 
         void onMinute() {
             if (Clock::refresh())
-                barChanged();
+                clockChanged();
             Battery::sample();
             armMinute();
         }
