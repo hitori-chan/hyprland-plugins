@@ -71,15 +71,15 @@ namespace Awesome {
 
     // animations=0 is the shell's motion kill switch
     inline bool animationsOn() {
-        static auto V = CConfigValue<Config::INTEGER>("animations:enabled");
-        return *V != 0;
+        static auto V = CConfigValue<Config::BOOL>("animations:enabled");
+        return *V;
     }
 
     // the glass samples the compositor's decoration blur; damage must grow
     // by its radius wherever a glass surface paints
     inline bool blurOn() {
-        static auto V = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
-        return *V != 0;
+        static auto V = CConfigValue<Config::BOOL>("decoration:blur:enabled");
+        return *V;
     }
     inline double blurRadius() {
         if (!blurOn())

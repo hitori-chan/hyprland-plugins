@@ -212,7 +212,7 @@ namespace Awesome::Windows {
             // in both modes (docs/windows.md): Wine sends them on every internal
             // SetForegroundWindow, so they never restore. The per-window rule
             // gates like the compositor's own activate().
-            static auto FOCUS_ON_ACTIVATE = CConfigValue<Config::INTEGER>("misc:focus_on_activate");
+            static auto FOCUS_ON_ACTIVATE = CConfigValue<Config::BOOL>("misc:focus_on_activate");
             if (!w || w->backend().isX11() || !w->m_ruleApplicator->focusOnActivate().valueOr(*FOCUS_ON_ACTIVATE) || !w->isHidden() || !Tasklist::isMinimized(w))
                 return;
             // suppress_event activate|activatefocus keeps an ask urgency only,
