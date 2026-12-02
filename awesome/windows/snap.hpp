@@ -42,6 +42,7 @@
 #include "core/supervisor.hpp"
 
 #include <hyprland/src/config/ConfigValue.hpp>
+#include <hyprland/src/config/shared/complex/CornersData.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/supplementary/DragController.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
@@ -502,12 +503,12 @@ namespace Awesome::Windows::Snap {
             // clear, never frosted: the preview shows the window's future
             // edges over what will be under it — a tint and a 1.5 px rim
             // inside the zone, at the windows' own corner radius
-            static auto      ROUNDING = CConfigValue<Config::INTEGER>("decoration:rounding");
+            static auto      ROUNDING = CConfigValue<Config::IComplexConfigValue>("decoration:rounding");
             static auto      POWER    = CConfigValue<Config::FLOAT>("decoration:rounding_power");
-            const int        R        = (int)std::lround(std::max<int64_t>(0, *ROUNDING) * ctx.scale);
+            const auto       R        = Math::SCornerRadii{*sc<Config::CCornersData*>(ROUNDING.ptr())} * ctx.scale;
             constexpr double RIM      = 1.5;
             ctx.rect(*zoneBox(), fill, R, *POWER);
-            ctx.ring(CBox{*zoneBox()}.expand(-RIM), col, std::max(0, R - (int)std::lround(RIM * ctx.scale)), *POWER, RIM);
+            ctx.ring(CBox{*zoneBox()}.expand(-RIM), col, R.inset(RIM * ctx.scale), *POWER, RIM);
         }
         std::optional<CBox> boundingBox(PHLMONITOR mon) const override {
             if (!zoneBox() || mon != zoneMon().lock())

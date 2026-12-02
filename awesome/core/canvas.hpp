@@ -22,6 +22,7 @@
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#include <hyprland/src/helpers/math/CornerRadii.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Context.hpp>
@@ -283,7 +284,7 @@ namespace Awesome {
                 IT = grads.emplace(KEY, Config::CGradientValueData{c}).first;
             return IT->second;
         }
-        void rect(const CBox& global, const CHyprColor& c, int round = 0, float rp = 2.f) const {
+        void rect(const CBox& global, const CHyprColor& c, Math::SCornerRadii round = 0, float rp = 2.f) const {
             if (!paints())
                 return;
             if (const auto B = toPhys(global); drawable(B))
@@ -316,7 +317,7 @@ namespace Awesome {
         };
         // Semantic container paint. Opaque defaults make the fork skip blur;
         // configured alpha below 1 retains the rounded live-glass path.
-        void glass(const CBox& global, const CHyprColor& c, int round = 0, float rp = 2.f) const {
+        void glass(const CBox& global, const CHyprColor& c, Math::SCornerRadii round = 0, float rp = 2.f) const {
             if (!paints())
                 return;
             if (const auto B = toPhys(global); drawable(B))
@@ -324,7 +325,7 @@ namespace Awesome {
         }
         // a hairline OUTSIDE the box (the fork grows the box by the border);
         // px is logical — renderBorder applies the monitor scale itself
-        void ring(const CBox& global, const CHyprColor& c, int round, float rp, double px = 1.0) const {
+        void ring(const CBox& global, const CHyprColor& c, Math::SCornerRadii round, float rp, double px = 1.0) const {
             if (!paints())
                 return;
             const auto B = toPhys(global);
@@ -334,7 +335,7 @@ namespace Awesome {
         }
         // a drop; `clear` is the glass it falls from, drawn first and kept out
         // of it: a clear glass shows its backdrop, never its own drop
-        void shadow(const CBox& global, int round, float rp, int range, const CHyprColor& c = tShadow(), std::optional<CBox> clear = {}) const {
+        void shadow(const CBox& global, Math::SCornerRadii round, float rp, int range, const CHyprColor& c = tShadow(), std::optional<CBox> clear = {}) const {
             if (!paints() || !drawable(toPhys(global)))
                 return;
             g_pHyprOpenGL->renderRoundedShadow(*rctx, toPhys(global), round, rp, (int)std::lround(range * scale), gradient(c), alpha, Render::SWindowRenderPresentation{},
@@ -349,7 +350,7 @@ namespace Awesome {
             CARD, // cards, the center, capsules
             MENU, // menus and popovers float higher
         };
-        void frost(const CBox& global, const CHyprColor& fill, const CHyprColor& rim, int round, float rp, eDepth depth = eDepth::CARD) const {
+        void frost(const CBox& global, const CHyprColor& fill, const CHyprColor& rim, Math::SCornerRadii round, float rp, eDepth depth = eDepth::CARD) const {
             if (!paints())
                 return;
             const bool   MENU  = depth == eDepth::MENU;
@@ -405,7 +406,7 @@ namespace Awesome {
         // Contain-fit: scale to fill the cell as far as aspect allows,
         // centered. renderTexture stretches to its box, so a non-square icon
         // handed a square cell comes out squashed — fit keeps proportions.
-        void texFit(const SP<ITexture>& t, const CBox& cell, int round = 0, float rp = 2.f) const {
+        void texFit(const SP<ITexture>& t, const CBox& cell, Math::SCornerRadii round = 0, float rp = 2.f) const {
             if (!paints() || !t || t->m_texID == 0)
                 return;
             const double TW = t->m_size.x, TH = t->m_size.y;
