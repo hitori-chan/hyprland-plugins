@@ -566,7 +566,7 @@ namespace Awesome {
                     CRegion box{*BB};
                     box.scale(mon->m_scale);
                     CRegion reach = box.copy();
-                    g_pHyprRenderer->expandBlurDamage(reach);
+                    g_pHyprRenderer->expandBlurDamage(reach, mon);
                     if (reach.intersect(damage).empty())
                         continue;
                     damage.add(box);

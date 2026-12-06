@@ -107,7 +107,9 @@ namespace Awesome::Shell {
                 if (Desktop::focusState() && Desktop::focusState()->monitor() == MON)
                     std::ignore = Config::Actions::changeWorkspace(ws);
                 else
-                    MON->changeWorkspace(ws, false, true, true); // switch the background output without stealing focus
+                    MON->changeWorkspace(ws,
+                                         sc<Monitor::eWorkspaceChangeProps>(Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE |
+                                                                            Monitor::WORKSPACE_CHANGE_NO_FOCUS)); // switch the background output without stealing focus
                 ws->ready();
             }
 
@@ -148,7 +150,7 @@ namespace Awesome::Shell {
                 if (Desktop::focusState() && Desktop::focusState()->monitor() == mon)
                     std::ignore = Config::Actions::changeWorkspace(ws);
                 else
-                    mon->changeWorkspace(ws, false, true, true);
+                    mon->changeWorkspace(ws, sc<Monitor::eWorkspaceChangeProps>(Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE | Monitor::WORKSPACE_CHANGE_NO_FOCUS));
                 ws->ready();
             }
         };
