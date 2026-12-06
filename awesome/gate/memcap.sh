@@ -16,8 +16,9 @@
 #   HYPR_HARNESS_MEM_FLOOR  MemAvailable+SwapFree, MiB, below which the
 #                           watchdog kills the run (default 1024)
 #   HYPR_HARNESS_MEM_WAIT   seconds to wait for the budget (default 600)
-# Exports HYPR_HARNESS_JOBS: the build parallelism the budget affords,
-# and CCACHE (ccache, when installed) as the build's compiler launcher.
+#   HYPR_HARNESS_JOBS, HYPR_HARNESS_GATE_JOBS  the build's and the
+#                           gate's parallelism (default: what the cap affords)
+# Exports both, and CCACHE (ccache, when installed) as the build's compiler launcher.
 
 _mem_left() { awk '/^MemAvailable:/ { a = $2 } /^SwapFree:/ { s = $2 } END { print int((a + s) / 1024) }' /proc/meminfo; }
 _mem_ram() { awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo; }
@@ -42,12 +43,15 @@ if [[ -z "${HYPR_HARNESS_SCOPE:-}" ]]; then
 		-p MemoryMax="${_max}M" -p MemorySwapMax=0 -p OOMPolicy=continue -- bash "$0" "$@"
 fi
 
-if [[ -z "${HYPR_HARNESS_JOBS:-}" ]]; then
+# once per scope: the entry points it runs source this again
+if [[ -z "${HYPR_HARNESS_SET:-}" ]]; then
+	export HYPR_HARNESS_SET=1
 	_max=${HYPR_HARNESS_SCOPE%%:*} _floor=${HYPR_HARNESS_SCOPE##*:}
 	# an -O2 translation unit peaks near 780 MiB, 600 through the gate
 	# variant's precompiled header (core/pch.hpp); the nested is not up
-	# yet while the preflight builds
-	HYPR_HARNESS_JOBS=$(((_max - 512) / 768)) HYPR_HARNESS_GATE_JOBS=$(((_max - 512) / 600))
+	# yet while the preflight builds. A caller's own job counts (a host's
+	# job limit) stand.
+	HYPR_HARNESS_JOBS=${HYPR_HARNESS_JOBS:-$(((_max - 512) / 768))} HYPR_HARNESS_GATE_JOBS=${HYPR_HARNESS_GATE_JOBS:-$(((_max - 512) / 600))}
 	((HYPR_HARNESS_JOBS < 1)) && HYPR_HARNESS_JOBS=1
 	((HYPR_HARNESS_JOBS > $(nproc))) && HYPR_HARNESS_JOBS=$(nproc)
 	((HYPR_HARNESS_GATE_JOBS < 1)) && HYPR_HARNESS_GATE_JOBS=1
