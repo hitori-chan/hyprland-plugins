@@ -48,7 +48,7 @@ LOG="$HARNESS_DIR/nested.stdout"
 # shellcheck source=live.sh
 . "$HERE/live.sh" # RUNDIR, LIVE_PID (read-only), is_nested_pid, sweep_nested_dirs
 # shellcheck source=host.sh
-. "$HERE/host.sh" # host_start, aq_pinned_libdir, sysbus_start
+. "$HERE/host.sh" # host_start, aq_pinned_libdir, htk_lua_pcdir, sysbus_start
 
 # --- end any prior nested (any harness config, never the live PID) --------
 KILLED=""
@@ -70,6 +70,7 @@ SIZE="$(sed -n 's/.*mode[[:space:]]*=[[:space:]]*"\([0-9]\+x[0-9]\+\)@.*/\1/p' "
 host_start "${SIZE:-1280x800}" || exit 1
 HOST_WL="$(cat "$HOST_DIR/wl")"
 AQ_LIB="$(aq_pinned_libdir)" || exit 1
+HTKL="$(htk_lua_pcdir)" || exit 1
 sysbus_start || exit 1
 
 # The bus-activated services' display: the nested's own socket, the next
@@ -90,7 +91,7 @@ echo "launch: $BIN -c $CFG (host $HOST_WL, private session + system bus)"
 (
 	ulimit -c unlimited 2>/dev/null
 	exec setsid env -u DISPLAY -u WAYLAND_SOCKET -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_SESSION_ID -u SWAYSOCK \
-		HYPRLAND_NO_RT=1 LIBSEAT_BACKEND=seatd LD_LIBRARY_PATH="$AQ_LIB" DBUS_SYSTEM_BUS_ADDRESS="$SYSBUS_ADDR" \
+		HYPRLAND_NO_RT=1 LIBSEAT_BACKEND=seatd LD_LIBRARY_PATH="$AQ_LIB${HTKL:+:${HTKL%/pkgconfig}}" DBUS_SYSTEM_BUS_ADDRESS="$SYSBUS_ADDR" \
 		AW_BACKLIGHT_DIR="$SYSBUS_BACKLIGHT" WAYLAND_DISPLAY="$NESTED_WL" AW_GATE_NESTED=1 \
 		dbus-run-session -- env WAYLAND_DISPLAY="$HOST_WL" \
 		sh -c '"$0" -c "$1" & p=$!; wait "$p"; echo "$?" >"$2/nested.exit.$p"' "$BIN" "$CFG" "$HARNESS_DIR"

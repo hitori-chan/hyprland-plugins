@@ -105,11 +105,14 @@ host_stop() {
 }
 
 # The pinned aquamarine's lib dir (built on first use, cached by rev and
-# patch).
+# patch): the package's commit, what the Mac runs, else the fork's flake.lock
+# pin.
 aq_pinned_libdir() {
 	local rev key prefix src p patches=("$AQ_PKG"/*.patch)
-	rev="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['nodes']['aquamarine']['locked']['rev'])" "${FORK_SRC:-$HOME/repo/Hyprland}/flake.lock" 2>/dev/null)"
-	[[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "host: no aquamarine pin in the fork's flake.lock" >&2; return 1; }
+	rev="$(sed -n 's/^_commit=\([0-9a-f]\{40\}\)$/\1/p' "$AQ_PKG/PKGBUILD" 2>/dev/null)"
+	[[ "$rev" =~ ^[0-9a-f]{40}$ ]] ||
+		rev="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['nodes']['aquamarine']['locked']['rev'])" "${FORK_SRC:-$HOME/repo/Hyprland}/flake.lock" 2>/dev/null)"
+	[[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "host: no aquamarine pin in the package or the fork's flake.lock" >&2; return 1; }
 	[[ -f "${patches[0]}" ]] || { echo "host: no aquamarine package patches in $AQ_PKG" >&2; return 1; }
 	key="$(cat "${patches[@]}" | sha256sum | cut -c1-8)" || return 1
 	prefix="$HYPR_GATE_TMP/deps/aquamarine-${rev:0:12}-$key"
@@ -138,6 +141,36 @@ aq_pinned_libdir() {
 		rm -rf "$src" "$src.build"
 	fi
 	printf '%s\n' "$prefix/lib"
+}
+
+# The fork's hyprtoolkit-lua when the system has none it takes (Arch packages
+# none): its pkg-config dir, built on first use at the fork's flake.lock pin;
+# nothing when the system's will do.
+htk_lua_pcdir() {
+	local rev min prefix src
+	min="$(sed -n 's/^set(HYPRTOOLKIT_LUA_MINIMUM_VERSION \([0-9.]*\))$/\1/p' "${FORK_SRC:-$HOME/repo/Hyprland}/CMakeLists.txt")"
+	[[ -n "$min" ]] || return 0 # a fork that does not take it
+	pkg-config --exists "hyprtoolkit-lua >= $min" && return 0
+	rev="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['nodes']['hyprtoolkit-lua']['locked']['rev'])" "${FORK_SRC:-$HOME/repo/Hyprland}/flake.lock" 2>/dev/null)"
+	[[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "host: no hyprtoolkit-lua pin in the fork's flake.lock" >&2; return 1; }
+	prefix="$HYPR_GATE_TMP/deps/hyprtoolkit-lua-${rev:0:12}"
+	if [[ ! -e "$prefix/lib/pkgconfig/hyprtoolkit-lua.pc" ]]; then
+		src="$HYPR_GATE_TMP/deps/htkl-src-${rev:0:12}"
+		rm -rf "$src" "$src.build" && mkdir -p "$src" &&
+			curl -fsSL "${HYPR_HTKL_URL:-https://github.com/hyprwm/hyprtoolkit-lua}/archive/$rev.tar.gz" | tar -xz -C "$src" --strip-components=1 || {
+			echo "host: cannot fetch hyprtoolkit-lua $rev" >&2
+			rm -rf "$src"
+			return 1
+		}
+		cmake -S "$src" -B "$src.build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DBUILD_TESTING=OFF \
+			-DCMAKE_CXX_COMPILER_LAUNCHER="${CCACHE:-}" >/dev/null &&
+			cmake --build "$src.build" -j"${HYPR_HARNESS_JOBS:-1}" >/dev/null && cmake --install "$src.build" >/dev/null || {
+			echo "host: building hyprtoolkit-lua $rev failed" >&2
+			return 1
+		}
+		rm -rf "$src" "$src.build"
+	fi
+	printf '%s\n' "$prefix/lib/pkgconfig"
 }
 
 # --- the private system bus -------------------------------------------------

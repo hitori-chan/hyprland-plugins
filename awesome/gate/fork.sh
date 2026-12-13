@@ -11,9 +11,10 @@ FORK_SRC="$(cd "${1:-$HOME/repo/Hyprland}" 2>/dev/null && pwd)" || { echo "fork.
 HARNESS_DIR="${HYPR_HARNESS:-$HOME/.local/share/hypr-nested}"
 . "$GATE_DIR/host.sh"
 AQ="$(aq_pinned_libdir)" || exit 1
+HTKL="$(htk_lua_pcdir)" || exit 1
 # CPATH as well: a unit built without aquamarine's -I must not fall back to
 # the system's unpatched headers (another COutputState layout, no error)
-export PKG_CONFIG_PATH="$AQ/pkgconfig" CPATH="${AQ%/lib}/include"
+export PKG_CONFIG_PATH="$AQ/pkgconfig${HTKL:+:$HTKL}" CPATH="${AQ%/lib}/include"
 cd "$FORK_SRC" || exit 2
 # a fresh worktree has none; a bump may move their pins
 git submodule update --init --recursive -q || exit 1
