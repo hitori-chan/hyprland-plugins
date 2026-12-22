@@ -317,6 +317,22 @@ print(next((c['address'] for c in json.load(sys.stdin) if c['title']=='gtkgrid')
 	gg_blocks gtk3-x11
 	gg_menu gtk3-x11
 	gg_close
+	# a rule that places every window (the user's: float and center) leaves
+	# a menu its client placed at its button, on each opening: placed again,
+	# the second sat mid-screen while the X server, and so every click, had
+	# it at the button
+	hq eval 'hl.window_rule({ name = "gg-every", match = { class = ".*" }, float = true, center = true })' >/dev/null
+	gg_open x11
+	gg_menu gtk3-x11-rule1
+	gg_menu gtk3-x11-rule2
+	read -r _ BX BY _ < <(gg_shot gtk3-x11-rule-btn 500 button=128,64,0)
+	gg_click "$BX" "$BY" "MENUBUTTON True"
+	read -r _ VX VY VN < <(gg_shot gtk3-x11-rule-at 300 violet=128,0,255)
+	((VN >= 300 && VX - BX < 150 && BX - VX < 150)) && ok "[gtk3-x11] a centering rule leaves the menu at its button" ||
+		bad "[gtk3-x11] a centering rule leaves the menu at its button (button $BX,$BY, menu item $VX,$VY)"
+	gg_click "$VX" "$VY" "MENU "
+	gg_close
+	hq eval 'hl.window_rule({ name = "gg-every", enabled = false })' >/dev/null
 	exec 7>&-
 	wait "$GG_VP" 2>/dev/null
 else
