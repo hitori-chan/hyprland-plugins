@@ -40,18 +40,18 @@
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
-#include <hyprland/src/state/WorkspaceState.hpp>
+#include <hyprland/src/state/workspace/State.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
 #include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
 #include <hyprland/src/render/Renderer.hpp>
@@ -96,7 +96,7 @@ namespace Awesome::Shell {
 
     // the render types are used unqualified in every shell unit
     using Render::ITexture;
-    using Render::GL::g_pHyprOpenGL;
+    using Render::GL::gl;
 
     // config reads, through the schema:
     // `color(cfg().getColor("plugin:awesome:theme:col_glass"))` et al.

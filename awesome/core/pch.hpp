@@ -19,11 +19,11 @@
 #include <hyprland/src/helpers/time/Time.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/render/Renderer.hpp>

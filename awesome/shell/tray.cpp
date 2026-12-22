@@ -678,7 +678,7 @@ namespace Awesome::Shell {
                         IT->dirty = false;
                         IT->tex.reset();
                         if (!IT->pixels.empty())
-                            IT->tex = g_pHyprRenderer->createTexture(DRM_FORMAT_ARGB8888, IT->pixels.data(), IT->pw * 4, Vector2D{(double)IT->pw, (double)IT->ph});
+                            IT->tex = Render::renderer()->createTexture(DRM_FORMAT_ARGB8888, IT->pixels.data(), IT->pw * 4, Vector2D{(double)IT->pw, (double)IT->ph});
                         if ((!IT->tex || IT->tex->m_texID == 0) && (!IT->iconName.empty() || !IT->id.empty())) {
                             IT->tex   = trayIcon(IT->iconName, IT->themePath, IT->id);
                             IT->dirty = !IT->tex && Awesome::iconDeferred(); // budget-deferred: the retry warm tries again

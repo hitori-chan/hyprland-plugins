@@ -19,9 +19,9 @@
 #include <hyprland/src/desktop/view/WLSurface.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/SessionLockManager.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/sessionLock/SessionLockManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
 #include <hyprland/src/protocols/core/Seat.hpp>
@@ -33,7 +33,7 @@
 
 namespace VClick {
     std::optional<std::string> blocked() {
-        if (g_pCompositor->m_isShuttingDown)
+        if (Core::compositor()->m_isShuttingDown)
             return "error: the compositor is shutting down";
         // the lockscreen is no reason: the input goes only to the window it
         // names (never a lock surface, which resolve refuses), and the seat
@@ -121,7 +121,7 @@ namespace VClick::Pointer {
     }
 
     bool userIn(wl_client* client) {
-        const auto USER = g_pSeatManager->m_state.pointerFocus.lock();
+        const auto USER = Seat::mgr()->state().pointerFocus.lock();
         return USER && USER->client() == client;
     }
 
@@ -151,12 +151,12 @@ namespace VClick::Pointer {
             return std::unexpected(std::format("error: {:g},{:g} is outside the window ({:g}x{:g})", pos.x, pos.y, SIZE.x, SIZE.y));
 
         t.surf = surfaceAt(t.window, pos, t.local);
-        if (!t.surf || (g_pSessionLockManager && g_pSessionLockManager->isSurfaceSessionLock(t.surf)))
+        if (!t.surf || (SessionLock::mgr() && SessionLock::mgr()->isSurfaceSessionLock(t.surf)))
             return std::unexpected("error: the window has no surface");
         t.pointers = pointersOf(t.surf->client());
         if (t.pointers.empty())
             return std::unexpected("error: the app has no pointer (it bound no wl_pointer)");
-        t.user   = g_pSeatManager->m_state.pointerFocus.lock();
+        t.user   = Seat::mgr()->state().pointerFocus.lock();
         t.shared = t.user && t.user->client() == t.surf->client();
         return t;
     }
@@ -232,17 +232,17 @@ namespace VClick::Pointer {
         // releases the client's held buttons), a constraint or a drag.
         const auto USER   = T->user;
         const bool SHARED = T->shared;
-        if (SHARED && (g_pInputManager->hasHeldButtons() || g_pInputManager->isConstrained() || (PROTO::data && PROTO::data->dndActive())))
+        if (SHARED && (Input::mgr()->hasHeldButtons() || Input::mgr()->isConstrained() || (PROTO::data && PROTO::data->dndActive())))
             return fail("error: busy: the user's pointer is pressed, constrained or dragging in this app; retry later");
         // the cursor over the surface's global box, as the input manager
         // places a held focus; the seat's last motion is stale after an
         // enter without one (a workspace switch, a window closing under it)
-        auto USERLOCAL = g_pSeatManager->lastPointerLocal();
+        auto USERLOCAL = Seat::mgr()->lastPointerLocal();
         if (SHARED) {
             const auto HL  = Desktop::View::CWLSurface::fromResource(USER);
             const auto BOX = HL ? HL->getSurfaceBoxGlobal() : std::nullopt;
             if (BOX)
-                USERLOCAL = g_pInputManager->getMouseCoordsInternal() - BOX->pos();
+                USERLOCAL = Input::mgr()->getMouseCoordsInternal() - BOX->pos();
         }
 
         auto t = nowMs();
@@ -374,7 +374,7 @@ namespace VClick::Pointer {
     }
 
     void seatMoved() {
-        if (!held || g_pCompositor->m_isShuttingDown)
+        if (!held || Core::compositor()->m_isShuttingDown)
             return;
         const auto SURF = held->surf.lock();
         // the seat's leave let the button go already; nothing to send
@@ -463,7 +463,7 @@ namespace VClick::Pointer {
         const auto t = nowMs() + 1;
         each(T->pointers, [&](CWLPointerResource& p) {
             p.sendButton(t, c.button, WL_POINTER_BUTTON_STATE_PRESSED);
-            g_pSeatManager->clearPointerButtonSerials(p.m_owner.lock(), T->surf, c.button); // no interactive move or resize from it
+            Seat::mgr()->clearPointerButtonSerials(p.m_owner.lock(), T->surf, c.button); // no interactive move or resize from it
         });
         held = SHeld{.window = T->window, .surf = T->surf, .client = T->surf->client(), .button = c.button, .stay = c.stay, .click = click};
         clearStop();

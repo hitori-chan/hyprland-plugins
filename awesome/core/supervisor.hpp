@@ -213,7 +213,7 @@ namespace Awesome {
             const bool UPSTREAM = info.cancelled;
             // the compositor holds nothing: no count can be live (a device
             // unplugged mid-press never sends its release)
-            if (g_pInputManager && !g_pInputManager->hasHeldButtons())
+            if (Input::mgr() && !Input::mgr()->hasHeldButtons())
                 m_passedPresses.clear();
             dispatch(info, "button", e.button, e.state, [&](IModule* M) { M->onPointerButton(e, info); });
             if (UPSTREAM)

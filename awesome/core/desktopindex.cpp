@@ -3,8 +3,8 @@
 #include "jobs.hpp"
 
 #include <hyprland/src/Compositor.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -59,16 +59,16 @@ namespace Awesome {
     }
 
     void CDesktopIndex::start() {
-        if (!g_pCompositor || !g_pEventLoopManager || !m_index.init(g_pCompositor->m_wlEventLoop))
+        if (!Core::compositor() || !EventLoop::mgr() || !m_index.init(Core::compositor()->m_wlEventLoop))
             return;
-        m_poll = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { CDesktopIndex::inst().poll(); }, nullptr);
-        g_pEventLoopManager->addTimer(m_poll);
+        m_poll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { CDesktopIndex::inst().poll(); }, nullptr);
+        EventLoop::mgr()->addTimer(m_poll);
         probe(false);
     }
 
     void CDesktopIndex::stop() {
-        if (m_poll && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(m_poll);
+        if (m_poll && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(m_poll);
         m_poll.reset();
         m_index.exit();
         m_live     = {};

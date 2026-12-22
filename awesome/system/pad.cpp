@@ -37,9 +37,9 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/lua/ConfigManager.hpp>
 #include <hyprland/src/devices/IPointer.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/input/InputManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <aquamarine/backend/Backend.hpp>
 #include <aquamarine/input/Input.hpp>
@@ -60,7 +60,7 @@ namespace Awesome::System {
 
     constexpr auto SETTLE = std::chrono::milliseconds(400);
 
-    static SP<CEventLoopTimer> settle;
+    static SP<EventLoop::CEventLoopTimer> settle;
     // per live pointer, rebuilt on every device re-check — dynamic lifetime,
     // deliberately not in the supervisor's listener registry (it is rebuilt,
     // not cleared): every pointer's destroy, and an unproven external
@@ -108,10 +108,10 @@ namespace Awesome::System {
 
     // the built-in touchpad, else any (an external trackpad alone)
     static SP<IPointer> touchpad() {
-        if (!g_pInputManager)
+        if (!Input::mgr())
             return nullptr;
         SP<IPointer> any;
-        for (const auto& P : g_pInputManager->m_pointers) {
+        for (const auto& P : Input::mgr()->m_pointers) {
 #ifdef AWESOME_GATE
             if (!standIn.empty() && P->m_hlName == standIn)
                 return P;
@@ -151,9 +151,9 @@ namespace Awesome::System {
     }
 
     static bool externalMousePresent() {
-        if (!g_pInputManager)
+        if (!Input::mgr())
             return false;
-        return std::ranges::any_of(g_pInputManager->m_pointers, [](const auto& P) { return isExternalMouse(P) && isProven(P); });
+        return std::ranges::any_of(Input::mgr()->m_pointers, [](const auto& P) { return isExternalMouse(P) && isProven(P); });
     }
 
     // The state the user was last SHOWN: an automatic re-apply that changes
@@ -241,10 +241,10 @@ namespace Awesome::System {
         lDestroy.clear();
         lProve.clear();
         std::erase_if(proven, [](const auto& W) { return W.expired(); });
-        if (!g_pInputManager)
+        if (!Input::mgr())
             return;
-        lDestroy.reserve(g_pInputManager->m_pointers.size());
-        for (const auto& P : g_pInputManager->m_pointers) {
+        lDestroy.reserve(Input::mgr()->m_pointers.size());
+        for (const auto& P : Input::mgr()->m_pointers) {
             if (P->isVirtual())
                 continue;
             lDestroy.push_back(P->m_events.destroy.listen([]() { hotplug(); }));
@@ -258,19 +258,19 @@ namespace Awesome::System {
     static CHop reapply; // a config reload's
 
     void padInit() {
-        settle = makeShared<CEventLoopTimer>(
+        settle = makeShared<EventLoop::CEventLoopTimer>(
             std::nullopt,
-            [](SP<CEventLoopTimer>, void*) {
+            [](SP<EventLoop::CEventLoopTimer>, void*) {
                 if (std::exchange(hotplugged, false))
                     manualState = -1; // a new pointer set: the policy is automatic again
                 watchPointers();
                 autoApply();
             },
             nullptr);
-        g_pEventLoopManager->addTimer(settle);
+        EventLoop::mgr()->addTimer(settle);
 
-        if (g_pCompositor && g_pCompositor->m_aqBackend)
-            supervisor().listen(g_pCompositor->m_aqBackend->events.newPointer, [](const SP<Aquamarine::IPointer>&) { hotplug(); });
+        if (Core::compositor() && Core::compositor()->m_aqBackend)
+            supervisor().listen(Core::compositor()->m_aqBackend->events.newPointer, [](const SP<Aquamarine::IPointer>&) { hotplug(); });
 
         // a reload wiped the runtime hl.device state, and the input refresh
         // it queued before this emission turns the pad back on: forget what
@@ -321,8 +321,8 @@ namespace Awesome::System {
         appliedState    = -1;
         announcedState  = -1;
         appliedTouchpad.reset();
-        if (settle && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(settle);
+        if (settle && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(settle);
         settle.reset();
     }
 

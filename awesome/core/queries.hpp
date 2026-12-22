@@ -11,17 +11,17 @@
 #include <hyprland/src/desktop/state/ViewState.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/helpers/MiscFunctions.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/SessionLockManager.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/sessionLock/SessionLockManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/managers/input/InputMethodRelay.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/input/InputMethodRelay.hpp>
 #include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/protocols/InputCapture.hpp>
 #include <hyprland/src/protocols/LayerShell.hpp>
@@ -36,7 +36,7 @@ namespace Awesome {
     // half-tracked state (swallow masks, held counters, armed zones) when
     // it trips.
     inline bool sessionLocked() {
-        return g_pSessionLockManager && g_pSessionLockManager->isSessionLocked();
+        return SessionLock::mgr() && SessionLock::mgr()->isSessionLocked();
     }
 
     // A client in awesome's sense. X11 override-redirect surfaces (menus,
@@ -52,7 +52,7 @@ namespace Awesome {
     // half-dead state. Every event-driven path no-ops from the moment this
     // is true; the supervisor gates its state listeners on it.
     inline bool compositorShuttingDown() {
-        return g_pCompositor && g_pCompositor->m_isShuttingDown;
+        return Core::compositor() && Core::compositor()->m_isShuttingDown;
     }
 
     // Input listeners run before CInputManager records the current press, so
@@ -60,8 +60,8 @@ namespace Awesome {
     // seat grab covers xdg-popups and focus-grab surfaces even with no button
     // held; both must beat compositor-drawn plugin surfaces.
     inline bool nativePointerGrabActive() {
-        return (g_pInputManager && g_pInputManager->hasHeldButtons()) ||
-            (g_pSeatManager && g_pSeatManager->m_seatGrab && g_pSeatManager->m_seatGrab->m_pointer);
+        return (Input::mgr() && Input::mgr()->hasHeldButtons()) ||
+            (Seat::mgr() && Seat::mgr()->m_seatGrab && Seat::mgr()->m_seatGrab->m_pointer);
     }
 
     // Input-capture-v1 is fed after plugin emissions. A capture client owns
@@ -107,14 +107,14 @@ namespace Awesome {
     // CInputManager::mouseMoveUnified() — re-check it on every fork bump.
     // Read-only, allocation-free: it runs per pointer motion.
     inline bool nativeLayerOwnsPointer() {
-        if (!g_pInputManager)
+        if (!Input::mgr())
             return false;
-        const auto POS = g_pInputManager->getMouseCoordsInternal();
+        const auto POS = Input::mgr()->getMouseCoordsInternal();
         const auto MON = monitorAt(POS);
         if (!MON)
             return false;
 
-        if (g_pInputManager->m_relay.popupFromCoords(POS))
+        if (Input::mgr()->m_relay.popupFromCoords(POS))
             return true;
 
         const auto HIT = Desktop::viewState()->hitTest();
@@ -122,8 +122,6 @@ namespace Awesome {
         if (const auto PRIORITY = HIT.windowAt(POS, Desktop::View::FOCUS_PRIORITY); PRIORITY && HIT.windowSurfaceAt(POS, PRIORITY, surfaceCoords))
             return true;
 
-        if (!g_pInputManager->m_forcedFocus.expired())
-            return true;
         for (const auto& W : Desktop::windowState()->windows()) // the stay-focused query, without its query object
             if (W->mapped() && W->acceptsInput() && W->m_workspace && W->m_workspace->visible() && W->m_ruleApplicator->stayFocused().valueOrDefault())
                 return true;
@@ -153,9 +151,9 @@ namespace Awesome {
     // Reserved and input extents count: a click on a window's shadow or CSD
     // border is a click on that window.
     inline PHLWINDOW windowUnderCursor() {
-        if (!g_pInputManager)
+        if (!Input::mgr())
             return nullptr;
-        return Desktop::viewState()->hitTest().windowAt(g_pInputManager->getMouseCoordsInternal(),
+        return Desktop::viewState()->hitTest().windowAt(Input::mgr()->getMouseCoordsInternal(),
                                                         Desktop::View::ALLOW_FLOATING | Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS);
     }
 
@@ -164,7 +162,7 @@ namespace Awesome {
     // keyboard's modifiers; the seat's alone would miss Super held on a
     // second keyboard.
     inline bool superHeld() {
-        return g_pInputManager && (g_pInputManager->getModsFromAllKBs() & Input::HL_MODIFIER_META) != Input::HL_MODIFIER_NONE;
+        return Input::mgr() && (Input::mgr()->getModsFromAllKBs() & Input::HL_MODIFIER_META) != Input::HL_MODIFIER_NONE;
     }
 
     // The client-facing xdg toplevel, or nullptr for X11 windows, unmapped

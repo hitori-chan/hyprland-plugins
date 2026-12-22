@@ -27,7 +27,9 @@
 #include <unordered_set>
 #include <vector>
 
-class CEventLoopTimer;
+namespace EventLoop {
+    class CEventLoopTimer;
+}
 
 namespace Awesome {
 
@@ -102,7 +104,7 @@ namespace Awesome {
         std::vector<std::string>              m_dirs;
         std::string                           m_stamps; // the dirs' probe: "<mtime> <dir>" a line
         std::vector<std::function<void()>>    m_subs;
-        SP<CEventLoopTimer>                   m_poll;
+        SP<EventLoop::CEventLoopTimer>                   m_poll;
         std::chrono::steady_clock::time_point m_deadline;
         uint64_t                              m_generation = 0, m_version = 0, m_probeGeneration = 0;
         bool                                  m_scanning = false, m_aside = false, m_probing = false;

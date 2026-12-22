@@ -88,9 +88,9 @@ namespace Awesome::Shell {
                 // second workspace for an ID already owned elsewhere. A new
                 // one is ready (workspace.created) once the switch or the
                 // move landed, as the native string actions make it.
-                auto ws = State::workspaceState()->find(State::Workspace::STarget{.id = Workspace::SWorkspaceNumberedID{(uint32_t)h.tag}, .address = std::to_string(h.tag)});
+                auto ws = State::Workspace::state()->find(State::Workspace::STarget{.id = Workspace::SWorkspaceNumberedID{(uint32_t)h.tag}, .address = std::to_string(h.tag)});
                 if (!ws)
-                    ws = State::workspaceState()->createNumbered(Workspace::SWorkspaceNumberedID{(uint32_t)h.tag}, MON, {}, !super);
+                    ws = State::Workspace::state()->createNumbered(Workspace::SWorkspaceNumberedID{(uint32_t)h.tag}, MON, {}, !super);
                 if (!ws)
                     return;
                 if (super) {
@@ -128,7 +128,7 @@ namespace Awesome::Shell {
                 if (CUR < 1 || CUR > 9)
                     CUR = 1;
                 const auto FIND = [](int t) {
-                    return State::workspaceState()->find(State::Workspace::STarget{.id = Workspace::SWorkspaceNumberedID{(uint32_t)t}, .address = std::to_string(t)});
+                    return State::Workspace::state()->find(State::Workspace::STarget{.id = Workspace::SWorkspaceNumberedID{(uint32_t)t}, .address = std::to_string(t)});
                 };
                 std::array<int, 9> local{};
                 long               count = 0, at = 0;
@@ -144,7 +144,7 @@ namespace Awesome::Shell {
                 const int T  = local[((at + steps) % count + count) % count];
                 auto      ws = FIND(T);
                 if (!ws)
-                    ws = State::workspaceState()->createNumbered(Workspace::SWorkspaceNumberedID{(uint32_t)T}, mon);
+                    ws = State::Workspace::state()->createNumbered(Workspace::SWorkspaceNumberedID{(uint32_t)T}, mon);
                 if (!ws || ws->m_monitor.lock() != mon || mon->m_activeWorkspace == ws)
                     return;
                 if (Desktop::focusState() && Desktop::focusState()->monitor() == mon)

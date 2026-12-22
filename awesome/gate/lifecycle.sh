@@ -100,7 +100,7 @@ chk "reload: and back on tag 1" until_is 3 1 ws
 # ---- log hygiene ----------------------------------------------------------
 # a missing or empty log is no evidence of a clean one
 chk "log clean (only known-benign lines)" bash -c \
-	"test -s '$(nested_log)' && ! grep -iE 'error|assert|segv|abort' '$(nested_log)' | grep -vE 'Creating the Error Overlay|xkbcomp' | grep -q ."
+	"test -s '$(nested_log)' && ! grep -iE 'error|assert|segv|abort' '$(nested_log)' | grep -vE 'ErrorOverlay::COverlay|xkbcomp' | grep -q ."
 
 # ---- teardown -------------------------------------------------------------
 # A mapped plugin cannot retain callbacks into its code after unload, but an

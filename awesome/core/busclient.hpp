@@ -19,8 +19,8 @@
 #include "hop.hpp"
 
 #include <hyprland/src/Compositor.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
 
 #include <poll.h>
@@ -61,11 +61,11 @@ namespace Awesome {
                 m_conn = system         ? sdbus::createSystemBusConnection() :
                     serviceName != nullptr ? sdbus::createSessionBusConnection(sdbus::ServiceName{serviceName}) :
                                              sdbus::createSessionBusConnection();
-                m_poll = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { sync(); }, nullptr);
-                g_pEventLoopManager->addTimer(m_poll);
+                m_poll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [this](SP<EventLoop::CEventLoopTimer>, void*) { sync(); }, nullptr);
+                EventLoop::mgr()->addTimer(m_poll);
                 const auto PD = m_conn->getEventLoopPollData();
-                m_src         = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, PD.fd, WL_EVENT_READABLE, fdReady, this);
-                m_evtSrc      = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, PD.eventFd, WL_EVENT_READABLE, fdReady, this);
+                m_src         = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, PD.fd, WL_EVENT_READABLE, fdReady, this);
+                m_evtSrc      = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, PD.eventFd, WL_EVENT_READABLE, fdReady, this);
                 if (!m_src || !m_evtSrc)
                     throw std::runtime_error("failed to register the D-Bus event sources");
             } catch (...) {
@@ -134,7 +134,7 @@ namespace Awesome {
                 else
                     m_poll->updateTimeout(std::max(std::chrono::duration_cast<std::chrono::milliseconds>(REL), std::chrono::milliseconds(1)));
             } catch (const std::exception& E) {
-                if (m_conn && g_pEventLoopManager && !m_pendingDrop.armed()) {
+                if (m_conn && EventLoop::mgr() && !m_pendingDrop.armed()) {
                     try {
                         if (onLost)
                             onLost(E.what());
@@ -174,8 +174,8 @@ namespace Awesome {
         void close() {
             m_pendingDrop.reset();
             teardown();
-            if (m_poll && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(m_poll);
+            if (m_poll && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(m_poll);
             m_poll.reset();
         }
 
@@ -215,7 +215,7 @@ namespace Awesome {
 
         static constexpr size_t            MAX_POSTS = 256;
         std::unique_ptr<sdbus::IConnection> m_conn;
-        SP<CEventLoopTimer>                 m_poll;
+        SP<EventLoop::CEventLoopTimer>                 m_poll;
         wl_event_source*                    m_src    = nullptr;
         wl_event_source*                    m_evtSrc = nullptr;
         CHop                                m_pendingDrop;

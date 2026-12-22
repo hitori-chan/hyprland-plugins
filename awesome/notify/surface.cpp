@@ -48,8 +48,8 @@ namespace Awesome::Notify {
     }
 
     static CBox                lastBox; // last damaged layout, global logical (already expanded)
-    static SP<CEventLoopTimer> ageTick; // 30s: re-buckets the age lines
-    static SP<CEventLoopTimer> motionTick; // ~16ms while something animates
+    static SP<EventLoop::CEventLoopTimer> ageTick; // 30s: re-buckets the age lines
+    static SP<EventLoop::CEventLoopTimer> motionTick; // ~16ms while something animates
     static Awesome::CHop      pendingWarm;
 
     static PHLMONITOR focusedMon() {
@@ -137,15 +137,15 @@ namespace Awesome::Notify {
     }
 
     void damageNotifs() {
-        if (!g_pHyprRenderer)
+        if (!Render::renderer())
             return;
         const auto M   = cardsMon.lock();
         const auto CUR = contentBox();
         const CBox NEW = CUR.w > 0 ? CBox{CUR}.expand(damageMargin(M)) : CBox{};
         if (lastBox.w > 0)
-            g_pHyprRenderer->damageBox(lastBox); // stored already expanded
+            Render::renderer()->damageBox(lastBox); // stored already expanded
         if (NEW.w > 0)
-            g_pHyprRenderer->damageBox(NEW);
+            Render::renderer()->damageBox(NEW);
         lastBox = NEW;
     }
 
@@ -155,13 +155,13 @@ namespace Awesome::Notify {
     void setHovered(const SHover& h) {
         if (h == hovered)
             return;
-        if (g_pHyprRenderer) {
+        if (Render::renderer()) {
             const auto   M      = cardsMon.lock();
             const double MARGIN = (M ? std::ceil(M->m_scale) : 1.0) + 1.0;
             const auto   TOUCH  = [](const SCard& C, const SHover& H) { return C.id == H.id && C.kind == H.kind && C.group == H.group; };
             for (const auto& C : cards)
                 if (TOUCH(C, hovered) || TOUCH(C, h))
-                    g_pHyprRenderer->damageBox(CBox{C.box}.expand(MARGIN + CHIP_DROP + CHIP_SINK));
+                    Render::renderer()->damageBox(CBox{C.box}.expand(MARGIN + CHIP_DROP + CHIP_SINK));
         }
         hovered = h;
         refreshBannerHold(); // reading a banner stops its clock
@@ -243,9 +243,9 @@ namespace Awesome::Notify {
             // Full-monitor (not the card box) so it can't be occlusion-culled
             // behind the fullscreen surface; a no-op cost when the monitor
             // isn't latched.
-            if (const auto MON = cardsMon.lock(); MON && g_pHyprRenderer && (MON->m_directScanoutIsActive || !MON->m_solitaryClient.expired()))
+            if (const auto MON = cardsMon.lock(); MON && Render::renderer() && (MON->m_directScanoutIsActive || !MON->m_solitaryClient.expired()))
                 if (anythingToDraw())
-                    g_pHyprRenderer->damageMonitor(MON);
+                    Render::renderer()->damageMonitor(MON);
         });
     }
 
@@ -327,25 +327,25 @@ namespace Awesome::Notify {
     };
 
     void surfaceInit() {
-        ageTick = makeShared<CEventLoopTimer>(
+        ageTick = makeShared<EventLoop::CEventLoopTimer>(
             std::nullopt,
-            [](SP<CEventLoopTimer>, void*) {
+            [](SP<EventLoop::CEventLoopTimer>, void*) {
                 notifChanged(); // age buckets re-key their own textures
                 armAgeTick();
             },
             nullptr);
-        g_pEventLoopManager->addTimer(ageTick);
-        motionTick = makeShared<CEventLoopTimer>(
+        EventLoop::mgr()->addTimer(ageTick);
+        motionTick = makeShared<EventLoop::CEventLoopTimer>(
             std::nullopt,
-            [](SP<CEventLoopTimer>, void*) {
-                if (lastBox.w > 0 && g_pHyprRenderer)
-                    g_pHyprRenderer->damageBox(lastBox);
+            [](SP<EventLoop::CEventLoopTimer>, void*) {
+                if (lastBox.w > 0 && Render::renderer())
+                    Render::renderer()->damageBox(lastBox);
                 if (centerVisible())
                     refreshPointerOwnership(); // the rows the page moved under a still pointer
                 armMotionTick();
             },
             nullptr);
-        g_pEventLoopManager->addTimer(motionTick);
+        EventLoop::mgr()->addTimer(motionTick);
         // the launcher's strip opened or shut: the cards restack under it
         Bands::changedHook() = []() { notifChanged(); };
 
@@ -355,12 +355,12 @@ namespace Awesome::Notify {
     void surfaceExit() {
         Bands::changedHook() = nullptr;
         pendingWarm.reset();
-        if (lastBox.w > 0 && g_pHyprRenderer)
-            g_pHyprRenderer->damageBox(lastBox);
+        if (lastBox.w > 0 && Render::renderer())
+            Render::renderer()->damageBox(lastBox);
         lastBox = {};
         for (auto* T : {&ageTick, &motionTick}) {
-            if (*T && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(*T);
+            if (*T && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(*T);
             T->reset();
         }
         cards.clear();

@@ -2,8 +2,8 @@
 #include "proc.hpp"
 
 #include <hyprland/src/Compositor.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <algorithm>
 #include <cerrno>
@@ -92,7 +92,7 @@ namespace Awesome {
                 close(c->outFd);
             return false;
         };
-        if (argv.empty() || !argv[0] || !g_pCompositor || !g_pEventLoopManager || cls >= CLASS_COUNT)
+        if (argv.empty() || !argv[0] || !Core::compositor() || !EventLoop::mgr() || cls >= CLASS_COUNT)
             return FAIL();
         if (live(cls) >= BUDGET[cls].live)
             return FAIL();
@@ -106,9 +106,9 @@ namespace Awesome {
         c->cls      = cls;
         c->pidfd    = CHILD.pidfd;
         c->deadline = BUDGET[cls].deadline.count() > 0 ? std::chrono::steady_clock::now() + BUDGET[cls].deadline : std::chrono::steady_clock::time_point::max();
-        c->src      = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, c->pidfd, WL_EVENT_READABLE, &Jobs::onExitReadable, c.get());
+        c->src      = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, c->pidfd, WL_EVENT_READABLE, &Jobs::onExitReadable, c.get());
         if (c->outFd >= 0)
-            c->outSrc = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, c->outFd, WL_EVENT_READABLE, &Jobs::onPipeReadable, c.get());
+            c->outSrc = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, c->outFd, WL_EVENT_READABLE, &Jobs::onPipeReadable, c.get());
         if (!c->src || (c->outFd >= 0 && !c->outSrc)) {
             // unwatchable: never leave a helper running unobserved (an
             // OPEN child is the user's app and keeps running)
@@ -215,8 +215,8 @@ namespace Awesome {
             return;
         }
         if (!m_timer) {
-            m_timer = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { Jobs::inst().onDeadline(); }, nullptr);
-            g_pEventLoopManager->addTimer(m_timer);
+            m_timer = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { Jobs::inst().onDeadline(); }, nullptr);
+            EventLoop::mgr()->addTimer(m_timer);
         }
         m_timer->updateTimeout(std::max(std::chrono::steady_clock::duration::zero(), next - std::chrono::steady_clock::now()) + 1ms);
     }
@@ -255,8 +255,8 @@ namespace Awesome {
     }
 
     void Jobs::teardown() {
-        if (m_timer && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(m_timer);
+        if (m_timer && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(m_timer);
         m_timer.reset();
         for (auto& c : m_children) {
             if (c->src)

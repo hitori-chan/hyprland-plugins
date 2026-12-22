@@ -54,7 +54,7 @@ namespace Awesome::Glyph {
                 }
             }
             cairo_surface_mark_dirty(SURF);
-            auto tex = g_pHyprRenderer->createTexture(SURF);
+            auto tex = Render::renderer()->createTexture(SURF);
             cairo_surface_destroy(SURF);
             return tex;
         }

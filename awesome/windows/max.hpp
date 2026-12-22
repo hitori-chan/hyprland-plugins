@@ -29,7 +29,7 @@
 #include "core/queries.hpp"
 #include "core/state.hpp"
 
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
 #include <hyprland/src/desktop/view/window/WindowStateTracker.hpp>
@@ -154,8 +154,8 @@ namespace Awesome::Windows {
         // not refocus it, so the first click would go nowhere. Called once
         // per drain, from the event loop, never from an input emission.
         inline void pointerFollowsGeometry() {
-            if (g_pInputManager && !sessionLocked())
-                g_pInputManager->simulateMouseMovement();
+            if (Input::mgr() && !sessionLocked())
+                Input::mgr()->simulateMouseMovement();
         }
 
         inline bool& reflowQueued() {
@@ -369,8 +369,8 @@ namespace Awesome::Windows {
             static CHopQueue<PHLWINDOWREF, 16> Q([](std::vector<PHLWINDOWREF>& batch) {
                 for (const auto& WR : batch) {
                     const auto W = WR.lock();
-                    if (W && pluginMaximized(W) && g_layoutManager && g_layoutManager->dragController()->target() == W->layoutTarget())
-                        g_layoutManager->endDragTarget();
+                    if (W && pluginMaximized(W) && Layout::mgr() && Layout::mgr()->dragController()->target() == W->layoutTarget())
+                        Layout::mgr()->endDragTarget();
                 }
                 queueReflow();
             });

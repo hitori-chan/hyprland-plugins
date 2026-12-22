@@ -63,7 +63,7 @@ namespace Awesome::Shell {
     }
 
     // the note (below): its state up here with the rest
-    static SP<CEventLoopTimer> noteTimer;
+    static SP<EventLoop::CEventLoopTimer> noteTimer;
     static bool                noteShown = false;
     static bool                noteDrawn = false; // the last warm laid it out
     static MONITORID           noteMon   = MONITOR_INVALID;
@@ -88,8 +88,8 @@ namespace Awesome::Shell {
     }
 
     static void damageNote() {
-        if (const auto M = noteMonitor(); M && g_pHyprRenderer)
-            g_pHyprRenderer->damageBox(noteBoxOf(M, NOTE_MAXW).expand(Awesome::SPaint::noteReach() + 1));
+        if (const auto M = noteMonitor(); M && Render::renderer())
+            Render::renderer()->damageBox(noteBoxOf(M, NOTE_MAXW).expand(Awesome::SPaint::noteReach() + 1));
     }
 
     static void hideNote() {
@@ -274,7 +274,7 @@ namespace Awesome::Shell {
         auto* SURF = Battery::rasterPill(spec);
         if (!SURF)
             return nullptr;
-        auto tex = g_pHyprRenderer->createTexture(SURF);
+        auto tex = Render::renderer()->createTexture(SURF);
         cairo_surface_destroy(SURF);
         return tex;
     }
@@ -540,13 +540,13 @@ namespace Awesome::Shell {
             findBatteries();
             readPacksInline(); // the first gauge at load, before the bar's first frame
             refresh();
-            if (!hasBattery() || !g_pCompositor)
+            if (!hasBattery() || !Core::compositor())
                 return;
             initPowerProfiles();
-            if (g_pEventLoopManager) {
-                noteTimer = makeShared<CEventLoopTimer>(
+            if (EventLoop::mgr()) {
+                noteTimer = makeShared<EventLoop::CEventLoopTimer>(
                     std::nullopt,
-                    [](SP<CEventLoopTimer>, void*) {
+                    [](SP<EventLoop::CEventLoopTimer>, void*) {
                         if (Awesome::compositorShuttingDown() || Awesome::sessionLocked() || noteMon == MONITOR_INVALID)
                             return;
                         noteShown = true;
@@ -554,7 +554,7 @@ namespace Awesome::Shell {
                         damageNote();
                     },
                     nullptr);
-                g_pEventLoopManager->addTimer(noteTimer);
+                EventLoop::mgr()->addTimer(noteTimer);
             }
             g_udev = udev_new();
             if (!g_udev)
@@ -565,7 +565,7 @@ namespace Awesome::Shell {
                 udev_monitor_enable_receiving(g_udevMon);
                 const int FD = udev_monitor_get_fd(g_udevMon);
                 if (FD >= 0)
-                    g_batterySrc = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, FD, WL_EVENT_READABLE, onBatteryUevent, nullptr);
+                    g_batterySrc = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, FD, WL_EVENT_READABLE, onBatteryUevent, nullptr);
             }
             if (!g_batterySrc) { // setup failed partway: the minute tick still refreshes
                 if (g_udevMon)
@@ -580,8 +580,8 @@ namespace Awesome::Shell {
             ++sampleGeneration; // a helper's late result is dropped
             sampling = resampleQueued = false;
             packSample.clear();
-            if (noteTimer && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(noteTimer);
+            if (noteTimer && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(noteTimer);
             noteTimer.reset();
             noteShown = noteDrawn = false;
             noteMon   = MONITOR_INVALID;

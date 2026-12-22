@@ -18,8 +18,8 @@
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/history/WindowHistoryTracker.hpp>
 #include <hyprland/src/desktop/view/window/WindowGroupMembership.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 
 #include <functional>
@@ -34,9 +34,9 @@ namespace Awesome::Windows {
     // removed), and the layout dereferences the space unchecked.
     inline bool setGeom(const PHLWINDOW& w, const CBox& box) {
         const auto T = w ? w->windowTarget() : nullptr;
-        if (!T || !T->space() || !g_layoutManager)
+        if (!T || !T->space() || !Layout::mgr())
             return false;
-        g_layoutManager->setTargetGeom(box, T);
+        Layout::mgr()->setTargetGeom(box, T);
         return true;
     }
 
@@ -103,7 +103,7 @@ namespace Awesome::Windows::Tasklist {
     // (m_windows is bottom-first); hover focus doesn't raise, so the topmost
     // is often not the last used.
     inline void focusNextAfterMinimize(const PHLWINDOW& gone, const PHLWORKSPACE& ws) {
-        if (!ws || !g_pInputManager)
+        if (!ws || !Input::mgr())
             return;
         const auto CANDIDATE = [&](const PHLWINDOW& W) {
             return W && W != gone && isClient(W) && !W->isHidden() && W->m_workspace && W->m_workspace->id() == ws->id();
@@ -112,7 +112,7 @@ namespace Awesome::Windows::Tasklist {
             const auto TOP = Desktop::viewState()->hitTest().windowAt(W->middle(), Desktop::View::ALLOW_FLOATING | Desktop::View::RESERVED_EXTENTS |
                                                                                       Desktop::View::INPUT_EXTENTS);
             if (TOP == W)
-                g_pInputManager->refocus(W->middle());
+                Input::mgr()->refocus(W->middle());
             if (Desktop::focusState() && Desktop::focusState()->window() != W)
                 Desktop::focusState()->fullWindowFocus(W, Desktop::FOCUS_REASON_DESKTOP_STATE_CHANGE, W->wlSurface()->resource());
         };
@@ -171,8 +171,8 @@ namespace Awesome::Windows::Tasklist {
                 return true;
             if (W->isHidden())
                 return false;
-            if (m.tiled && W->mapped() && g_layoutManager && W->m_workspace) // a no-op when already laid out
-                g_layoutManager->newTarget(W->layoutTarget(), W->m_workspace->space());
+            if (m.tiled && W->mapped() && Layout::mgr() && W->m_workspace) // a no-op when already laid out
+                Layout::mgr()->newTarget(W->layoutTarget(), W->m_workspace->space());
             W->backend().setMinimized(false);
             return true;
         });
@@ -212,8 +212,8 @@ namespace Awesome::Windows::Tasklist {
         // its last frame stale on screen until something else damages it —
         // so its box flickers back under the cursor's motion damage. Force
         // the vacated area to repaint once here.
-        if (g_pHyprRenderer)
-            g_pHyprRenderer->damageWindow(w, true);
+        if (Render::renderer())
+            Render::renderer()->damageWindow(w, true);
         if (WASFOCUSED)
             focusNextAfterMinimize(w, WS);
         minStack().push_back({PHLWINDOWREF{w}, w.get(), TILED, FS, w->m_monitor});
@@ -285,8 +285,8 @@ namespace Awesome::Windows::Tasklist {
             return;
         }
         w->setHidden(false);
-        if (tiled && g_layoutManager && w->m_workspace)
-            g_layoutManager->newTarget(w->layoutTarget(), w->m_workspace->space());
+        if (tiled && Layout::mgr() && w->m_workspace)
+            Layout::mgr()->newTarget(w->layoutTarget(), w->m_workspace->space());
         else if (const auto NOW = w->m_monitor.lock(); NOW && NOW != then.lock() && w->isFloating() && w->windowTarget()) {
             // the compositor moves a workspace's floating windows with it
             // only while they are shown: a hidden one keeps the old
@@ -301,8 +301,8 @@ namespace Awesome::Windows::Tasklist {
         if (quiet) {
             // no raise to damage it: a floating window's box repaints here
             // (minimize's reason, reversed)
-            if (g_pHyprRenderer)
-                g_pHyprRenderer->damageWindow(w, true);
+            if (Render::renderer())
+                Render::renderer()->damageWindow(w, true);
         } else
             raiseAndFocus(w);
         // re-enter the fullscreen/maximize the window held when minimized,
@@ -408,10 +408,10 @@ namespace Awesome::Windows::Tasklist {
                     continue;
                 W->setHidden(false);
                 W->backend().setMinimized(false);
-                if (M.tiled && g_layoutManager && W->m_workspace)
-                    g_layoutManager->newTarget(W->layoutTarget(), W->m_workspace->space());
-                if (g_pHyprRenderer)
-                    g_pHyprRenderer->damageWindow(W, true);
+                if (M.tiled && Layout::mgr() && W->m_workspace)
+                    Layout::mgr()->newTarget(W->layoutTarget(), W->m_workspace->space());
+                if (Render::renderer())
+                    Render::renderer()->damageWindow(W, true);
             }
         }
         winOrder().clear();

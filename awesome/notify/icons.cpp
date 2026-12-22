@@ -29,7 +29,7 @@ namespace Awesome::Notify {
     // triggers re-rolls it. Scanned once per config life (a reload rescans).
 
     static Awesome::CAsyncFileIndex     fallbackIndex;
-    static SP<CEventLoopTimer>           fallbackPoll;
+    static SP<EventLoop::CEventLoopTimer>           fallbackPoll;
     static std::vector<std::string>      fallbackFiles;
     static uint64_t                      fallbackGen = 0;
     static std::chrono::steady_clock::time_point fallbackDeadline;
@@ -159,7 +159,7 @@ namespace Awesome::Notify {
     };
 
     static std::vector<SDecodeJob>   decodeJobs;
-    static SP<CEventLoopTimer>       decodePoll;
+    static SP<EventLoop::CEventLoopTimer>       decodePoll;
     static bool                      slotFreed           = false;
     static bool                      waitedForDecodeSlot = false;
     static bool                      scaleDeferred       = false; // a ready decode waits for the scale budget
@@ -222,7 +222,7 @@ namespace Awesome::Notify {
         // the path constructor settles with "invalid size". Rasters ignore it.
         auto resource = SVG_PX > 0 ? makeAtomicShared<Hyprgraphics::CImageResource>(file.path(), Vector2D{(double)SVG_PX, (double)SVG_PX}) :
                                      makeAtomicShared<Hyprgraphics::CImageResource>(file.path());
-        g_pAsyncResourceGatherer->enqueue(resource);
+        Render::asyncResourceGatherer()->enqueue(resource);
         decodeJobs.push_back(SDecodeJob{.source = source, .svgPx = SVG_PX, .file = std::move(file), .resource = std::move(resource), .wanted = true});
         armDecodePoll();
         return &decodeJobs.back();
@@ -315,7 +315,7 @@ namespace Awesome::Notify {
             avatarLru.splice(avatarLru.end(), avatarLru, IT->second.second);
             return IT->second.first;
         }
-        if (!Awesome::Canvas::inst().gate().mayBuild() || !g_pHyprRenderer)
+        if (!Awesome::Canvas::inst().gate().mayBuild() || !Render::renderer())
             return {};
 
         auto* SURF = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, PX, PX);
@@ -347,7 +347,7 @@ namespace Awesome::Notify {
         g_object_unref(LAYOUT);
         cairo_destroy(CR);
         cairo_surface_flush(SURF);
-        auto TEX = g_pHyprRenderer->createTexture(SURF);
+        auto TEX = Render::renderer()->createTexture(SURF);
         cairo_surface_destroy(SURF);
         if (!TEX)
             return {};
@@ -488,9 +488,9 @@ namespace Awesome::Notify {
     }
 
     static SP<ITexture> upload(const SPixels& p) {
-        if (!p.valid() || !g_pHyprRenderer)
+        if (!p.valid() || !Render::renderer())
             return nullptr;
-        return g_pHyprRenderer->createTexture(DRM_FORMAT_ARGB8888, const_cast<uint8_t*>(p.px.data()), p.w * 4, Vector2D{(double)p.w, (double)p.h});
+        return Render::renderer()->createTexture(DRM_FORMAT_ARGB8888, const_cast<uint8_t*>(p.px.data()), p.w * 4, Vector2D{(double)p.w, (double)p.h});
     }
 
     // The freedesktop symbolic convention, shared with the shell's loadIcon:
@@ -548,7 +548,7 @@ namespace Awesome::Notify {
     // symbolic icon is tinted on its scaled copy (the decode is shared by
     // every card asking for the file).
     static SFileTexResult fileTex(const std::string& path, int iconPx, int heroWPx, int heroHCapPx, bool tintSymbolic = false, int badgePx = 0) {
-        if (!g_pAsyncResourceGatherer)
+        if (!Render::asyncResourceGatherer())
             return syncFileTex(path, iconPx, heroWPx, heroHCapPx, tintSymbolic, badgePx);
         const auto JOB = decodeJobFor(path, heroWPx > 0 ? std::max(iconPx, heroWPx) : iconPx);
         if (!JOB || !resourceReady(*JOB))
@@ -683,7 +683,7 @@ namespace Awesome::Notify {
             return nullptr;
         }
         cairo_surface_flush(SURF);
-        auto TEX = g_pHyprRenderer->createTexture(SURF);
+        auto TEX = Render::renderer()->createTexture(SURF);
         cairo_surface_destroy(SURF);
         return TEX;
     }
@@ -702,7 +702,7 @@ namespace Awesome::Notify {
 
     // one re-warm a walk window after a name the budget deferred (cards,
     // actions): the warm resolves them again
-    static SP<CEventLoopTimer> namesPoll;
+    static SP<EventLoop::CEventLoopTimer> namesPoll;
     void                       iconNamesDeferred() {
         if (namesPoll && !namesPoll->armed())
             namesPoll->updateTimeout(Awesome::ICON_WALK_WINDOW + std::chrono::milliseconds(10));
@@ -911,28 +911,28 @@ namespace Awesome::Notify {
     void iconsInit() {
         decodeJobs.clear();
         decodeJobs.reserve(MAX_PENDING_IMAGE_RESOURCES);
-        if (!g_pEventLoopManager || !g_pCompositor)
+        if (!EventLoop::mgr() || !Core::compositor())
             return;
-        decodePoll = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { pollDecodeJobs(); }, nullptr);
-        g_pEventLoopManager->addTimer(decodePoll);
-        namesPoll = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { notifChanged(); }, nullptr);
-        g_pEventLoopManager->addTimer(namesPoll);
-        if (fallbackIndex.init(g_pCompositor->m_wlEventLoop)) {
-            fallbackPoll = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { pollFallback(); }, nullptr);
-            g_pEventLoopManager->addTimer(fallbackPoll);
+        decodePoll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { pollDecodeJobs(); }, nullptr);
+        EventLoop::mgr()->addTimer(decodePoll);
+        namesPoll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { notifChanged(); }, nullptr);
+        EventLoop::mgr()->addTimer(namesPoll);
+        if (fallbackIndex.init(Core::compositor()->m_wlEventLoop)) {
+            fallbackPoll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { pollFallback(); }, nullptr);
+            EventLoop::mgr()->addTimer(fallbackPoll);
         }
         Awesome::CDesktopIndex::inst().subscribe(onDesktopEntries);
     }
 
     void iconsExit() {
-        if (decodePoll && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(decodePoll);
+        if (decodePoll && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(decodePoll);
         decodePoll.reset();
-        if (namesPoll && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(namesPoll);
+        if (namesPoll && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(namesPoll);
         namesPoll.reset();
-        if (fallbackPoll && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(fallbackPoll);
+        if (fallbackPoll && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(fallbackPoll);
         fallbackPoll.reset();
         fallbackIndex.exit(); // its helper's group is signalled and reaped
         fallbackFiles.clear();

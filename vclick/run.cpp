@@ -11,8 +11,8 @@
 
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/Seat.hpp>
 
@@ -64,7 +64,7 @@ namespace VClick::Run {
         Pointer::CPointers           pointers;
         int                          period = 8;
         int                          done = 0, total = 0, waited = 0; // a paced wheel run
-        SP<CEventLoopTimer>          timer;
+        SP<EventLoop::CEventLoopTimer>          timer;
     };
     static std::optional<SRun> run;
     static uint64_t            lastId = 0;
@@ -113,14 +113,14 @@ namespace VClick::Run {
             run->timer->updateTimeout(std::chrono::milliseconds(ms));
             return;
         }
-        run->timer = makeShared<CEventLoopTimer>(
+        run->timer = makeShared<EventLoop::CEventLoopTimer>(
             std::chrono::milliseconds(ms),
-            [ID = run->id](SP<CEventLoopTimer>, void*) {
+            [ID = run->id](SP<EventLoop::CEventLoopTimer>, void*) {
                 if (run && run->id == ID)
                     tick();
             },
             nullptr);
-        g_pEventLoopManager->addTimer(run->timer);
+        EventLoop::mgr()->addTimer(run->timer);
     }
 
     static Result moveTo(const PHLWINDOW& w, const Vector2D& pos) {
@@ -166,8 +166,8 @@ namespace VClick::Run {
     static void end(bool leave) {
         if (!run)
             return;
-        if (run->timer && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(run->timer);
+        if (run->timer && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(run->timer);
         if (run->open) {
             const auto CUR = run->cur.lock();
             if (leave && CUR && !Pointer::userIn(CUR->client()) && !Pointer::heldButton()) {

@@ -17,7 +17,7 @@
 #include <hyprland/protocols/pointer-gestures-unstable-v1.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/Seat.hpp>
 
@@ -82,8 +82,8 @@ namespace VClick::Stroke {
     }
 
     static uint32_t serial() {
-        const auto SEAT = g_pSeatManager->seatResourceForClient(stroke->client);
-        return SEAT ? g_pSeatManager->nextSerial(SEAT) : 0;
+        const auto SEAT = Seat::mgr()->seatResourceForClient(stroke->client);
+        return SEAT ? Seat::mgr()->nextSerial(SEAT) : 0;
     }
 
     // the seat left every app's pointer as the user's changed surface: the

@@ -75,7 +75,7 @@ namespace Awesome::Shell {
         pango_font_description_free(fd);
         g_object_unref(layout);
         cairo_surface_flush(SURF);
-        auto tex = g_pHyprRenderer->createTexture(SURF);
+        auto tex = Render::renderer()->createTexture(SURF);
         cairo_destroy(CR);
         cairo_surface_destroy(SURF);
         return tex;
@@ -447,11 +447,11 @@ namespace Awesome::Shell {
                 renderPopups(mon, P.rctx);
         }
         void damage() override {
-            if (!g_pHyprRenderer)
+            if (!Render::renderer())
                 return;
             for (const auto& M : State::monitorState()->monitors())
                 if (const auto B = boundingBox(M))
-                    g_pHyprRenderer->damageBox(CBox{*B}.translate(M->logicalBox().pos()));
+                    Render::renderer()->damageBox(CBox{*B}.translate(M->logicalBox().pos()));
         }
         // The prompt band and the menu's panels as last laid out (a level
         // change warms before it damages), their rim and drop included —
@@ -507,7 +507,7 @@ namespace Awesome::Shell {
     // alone, at most once per TITLE_GAP: the first at once, a burst's last
     // one gap after.
     static constexpr auto                 TITLE_GAP = std::chrono::milliseconds(16);
-    static SP<CEventLoopTimer>            titleTimer;
+    static SP<EventLoop::CEventLoopTimer>            titleTimer;
     static bool                           titleArmed = false;
     static std::chrono::steady_clock::time_point lastTitleWarm;
 
@@ -533,14 +533,14 @@ namespace Awesome::Shell {
     void stripInit() {
         Awesome::Canvas::inst().addLayer(&stripLayer(), Awesome::eLayerZ::BAR);
         Awesome::Canvas::inst().addLayer(&popupLayer(), Awesome::eLayerZ::POPUPS);
-        if (g_pEventLoopManager) {
-            titleTimer = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { titleWarm(); }, nullptr);
-            g_pEventLoopManager->addTimer(titleTimer);
+        if (EventLoop::mgr()) {
+            titleTimer = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { titleWarm(); }, nullptr);
+            EventLoop::mgr()->addTimer(titleTimer);
         }
     }
     void stripExit() {
-        if (titleTimer && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(titleTimer);
+        if (titleTimer && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(titleTimer);
         titleTimer.reset();
         titleArmed = false;
         stripLayer().exit();
@@ -565,7 +565,7 @@ namespace Awesome::Shell {
     // lay out below it. What a monitor rule already reserves at the top
     // counts toward it.
     void reserveBars() {
-        if (!g_pHyprRenderer || Awesome::compositorShuttingDown())
+        if (!Render::renderer() || Awesome::compositorShuttingDown())
             return;
         for (const auto& M : State::monitorState()->monitors()) {
             const double BEFORE = M->m_reservedArea.top();
@@ -573,28 +573,28 @@ namespace Awesome::Shell {
             M->m_reservedArea.resetType(Desktop::RESERVED_DYNAMIC_TYPE_PLUGIN);
             M->m_reservedArea.addType(Desktop::RESERVED_DYNAMIC_TYPE_PLUGIN, Vector2D{0.0, OWN}, Vector2D{0.0, 0.0});
             if (M->m_reservedArea.top() != BEFORE)
-                g_pHyprRenderer->arrangeLayersForMonitor(M->m_id);
+                Render::renderer()->arrangeLayersForMonitor(M->m_id);
         }
     }
 
     void unreserveBars() {
-        if (!g_pHyprRenderer || Awesome::compositorShuttingDown())
+        if (!Render::renderer() || Awesome::compositorShuttingDown())
             return;
         for (const auto& M : State::monitorState()->monitors()) {
             const double BEFORE = M->m_reservedArea.top();
             M->m_reservedArea.resetType(Desktop::RESERVED_DYNAMIC_TYPE_PLUGIN);
             if (M->m_reservedArea.top() != BEFORE)
-                g_pHyprRenderer->arrangeLayersForMonitor(M->m_id);
+                Render::renderer()->arrangeLayersForMonitor(M->m_id);
         }
     }
 
     void damageBars() {
-        if (!g_pHyprRenderer)
+        if (!Render::renderer())
             return;
         for (const auto& M : State::monitorState()->monitors()) {
             const auto   MB = M->logicalBox();
             const double H  = barHeight(M);
-            g_pHyprRenderer->damageBox(CBox{MB.x, MB.y, MB.w, Menubar::isOpen ? H * 2 : H});
+            Render::renderer()->damageBox(CBox{MB.x, MB.y, MB.w, Menubar::isOpen ? H * 2 : H});
         }
     }
 
@@ -622,9 +622,9 @@ namespace Awesome::Shell {
                 return;
             }
             Awesome::Canvas::inst().warmAll(M, &popupLayer());
-            if (g_pHyprRenderer) {
+            if (Render::renderer()) {
                 const auto MB = M->logicalBox();
-                g_pHyprRenderer->damageBox(CBox{MB.x, MB.y + barHeight(M), MB.w, barHeight(M)});
+                Render::renderer()->damageBox(CBox{MB.x, MB.y + barHeight(M), MB.w, barHeight(M)});
             }
         });
     }

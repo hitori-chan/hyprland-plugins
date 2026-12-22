@@ -6,8 +6,8 @@
 #include "vclick.hpp"
 
 #include <hyprland/src/event/EventBus.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/plugins/HookSystem.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/protocols/CursorShape.hpp>
@@ -24,11 +24,11 @@ namespace {
     CFunctionHook*                         dragHook      = nullptr;
     Hyprutils::Signal::CHyprSignalListener renderListener, shapeListener, focusListener;
 
-    using FSetCursor = void (*)(CSeatManager*, SP<CWLSeatResource>, uint32_t, SP<CWLSurfaceResource>, const Vector2D&);
+    using FSetCursor = void (*)(Seat::CSeatManager*, SP<CWLSeatResource>, uint32_t, SP<CWLSurfaceResource>, const Vector2D&);
 
     // every set_cursor request reaches the seat manager here: vclick keeps
     // the app's image, then the compositor decides as it always does
-    void hkSetCursor(CSeatManager* self, SP<CWLSeatResource> seat, uint32_t serial, SP<CWLSurfaceResource> surf, const Vector2D& hotspot) {
+    void hkSetCursor(Seat::CSeatManager* self, SP<CWLSeatResource> seat, uint32_t serial, SP<CWLSurfaceResource> surf, const Vector2D& hotspot) {
         if (seat)
             VClick::Cursor::remember(seat->client(), surf, hotspot, "");
         rc<FSetCursor>(setCursorHook->m_original)(self, seat, serial, surf, hotspot);
@@ -43,7 +43,7 @@ namespace {
     // user's own drag in that app (their button down in it) goes through.
     void hkInitiateDrag(CWLDataDeviceProtocol* self, WP<CWLDataSourceResource> source, SP<CWLSurfaceResource> icon, SP<CWLSurfaceResource> origin) {
         const auto CLIENT = origin ? origin->client() : nullptr;
-        if (CLIENT && VClick::Pointer::holdsIn(CLIENT) && !(VClick::Pointer::userIn(CLIENT) && g_pInputManager->hasHeldButtons())) {
+        if (CLIENT && VClick::Pointer::holdsIn(CLIENT) && !(VClick::Pointer::userIn(CLIENT) && Input::mgr()->hasHeldButtons())) {
             if (const auto S = source.lock())
                 S->cancelled();
             VClick::Pointer::dropHold("the app began a drag-and-drop, which only the user's mouse can drive");
@@ -68,7 +68,7 @@ namespace {
 
     void hookSetCursor() {
         // optional: without it no app's own cursor image is drawn
-        setCursorHook             = hook("onSetCursor", "CSeatManager::onSetCursor(", rc<const void*>(&hkSetCursor));
+        setCursorHook             = hook("onSetCursor", "Seat::CSeatManager::onSetCursor(", rc<const void*>(&hkSetCursor));
         VClick::Cursor::appImages = setCursorHook;
         // without it nothing may hold a button: press answers an error
         dragHook                   = hook("initiateDrag", "CWLDataDeviceProtocol::initiateDrag(", rc<const void*>(&hkInitiateDrag));
@@ -99,7 +99,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         });
     renderListener = Event::bus()->m_events.render.stage.listen([](const Event::SRenderStageEvent& ev) { VClick::Cursor::render(ev); });
     // the cursor hides while the user's pointer is in its app: redraw it as that changes
-    focusListener = g_pSeatManager->m_events.pointerFocusChange.listen([] {
+    focusListener = Seat::mgr()->m_events.pointerFocusChange.listen([] {
         VClick::Pointer::seatMoved(); // the seat left every app's pointer: a held button went up
         VClick::Stroke::seatMoved();
         VClick::Cursor::userMoved();

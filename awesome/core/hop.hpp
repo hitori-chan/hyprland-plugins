@@ -13,7 +13,7 @@
 // press accumulators in the modules rely on exactly that.
 #pragma once
 
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
 
 #include <cstddef>
@@ -44,10 +44,10 @@ namespace Awesome {
         CHop& operator=(const CHop&) = delete;
 
         void  arm(std::function<void()> fn) {
-            if (tearingDown() || !g_pEventLoopManager)
+            if (tearingDown() || !EventLoop::mgr())
                 return;
             // the idle dispatch is libwayland's C: nothing may unwind into it
-            m_lock = g_pEventLoopManager->doLaterLock([fn = std::move(fn)]() {
+            m_lock = EventLoop::mgr()->doLaterLock([fn = std::move(fn)]() {
                 try {
                     fn();
                 } catch (...) {}
@@ -62,7 +62,7 @@ namespace Awesome {
         }
 
       private:
-        UP<SEventLoopDoLaterLock> m_lock;
+        UP<EventLoop::SEventLoopDoLaterLock> m_lock;
     };
 
     // A bounded queue drained once per event-loop turn: producers push from

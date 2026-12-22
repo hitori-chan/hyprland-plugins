@@ -16,7 +16,9 @@
 #include <string>
 #include <vector>
 
-class CEventLoopTimer;
+namespace EventLoop {
+    class CEventLoopTimer;
+}
 
 namespace Awesome {
 
@@ -96,7 +98,7 @@ namespace Awesome {
         static int          onPipeReadable(int, uint32_t, void* data);
 
         std::vector<UP<SChild>> m_children;
-        SP<CEventLoopTimer>     m_timer;
+        SP<EventLoop::CEventLoopTimer>     m_timer;
     };
 
 } // namespace Awesome

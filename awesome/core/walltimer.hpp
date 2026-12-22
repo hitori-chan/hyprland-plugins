@@ -40,7 +40,7 @@ namespace Awesome {
             m_fd = timerfd_create(CLOCK_REALTIME, TFD_NONBLOCK | TFD_CLOEXEC);
             if (m_fd < 0)
                 return false;
-            m_src = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, m_fd, WL_EVENT_READABLE, onFd, this);
+            m_src = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, m_fd, WL_EVENT_READABLE, onFd, this);
             return m_src != nullptr;
         }
 

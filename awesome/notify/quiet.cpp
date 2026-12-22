@@ -10,8 +10,8 @@
 
 #include "../core/state.hpp"
 
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/managers/screenshare/ScreenshareManager.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/screenshare/ScreenshareManager.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 
 namespace Awesome::Notify::Quiet {
@@ -24,7 +24,7 @@ namespace Awesome::Notify::Quiet {
     // waiting and copies none: while one is held, a poll rechecks.
     static bool                shared = false, settled = false;
     static eWhy                shown  = eWhy::NONE; // what the open center's status line last said
-    static SP<CEventLoopTimer> sharePoll;
+    static SP<EventLoop::CEventLoopTimer> sharePoll;
     constexpr auto             POLL = std::chrono::seconds(1);
 
     bool on(eOption o) {
@@ -92,8 +92,8 @@ namespace Awesome::Notify::Quiet {
             return;
         }
         if (!sharePoll) {
-            sharePoll = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { poll(); }, nullptr);
-            g_pEventLoopManager->addTimer(sharePoll);
+            sharePoll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { poll(); }, nullptr);
+            EventLoop::mgr()->addTimer(sharePoll);
         }
         sharePoll->updateTimeout(POLL);
     }
@@ -134,8 +134,8 @@ namespace Awesome::Notify::Quiet {
     }
 
     void exit() {
-        if (sharePoll && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(sharePoll);
+        if (sharePoll && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(sharePoll);
         sharePoll.reset();
         shared = settled = false;
         shown            = eWhy::NONE;

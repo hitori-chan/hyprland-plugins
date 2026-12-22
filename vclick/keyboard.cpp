@@ -11,9 +11,9 @@
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/keybinds/Resolver.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/SessionLockManager.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/sessionLock/SessionLockManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/Seat.hpp>
 
@@ -27,7 +27,7 @@ namespace VClick::Keyboard {
 
     std::expected<SKey, std::string> parse(std::string_view key, std::string_view mods) {
         SKey k;
-        if (!g_pSeatManager->m_keyboard)
+        if (!Seat::mgr()->m_keyboard)
             return std::unexpected("error: no keyboard: the seat has none to take the keymap from");
         // the compositor's own resolver, as send_shortcut's: an xkb key
         // name in the active layout, or code:<n> (an xkb keycode)
@@ -79,9 +79,9 @@ namespace VClick::Keyboard {
         if (W->backend().isX11())
             return fail("error: XWayland windows are not supported");
         const auto SURF = Pointer::mainSurface(W);
-        if (!SURF || (g_pSessionLockManager && g_pSessionLockManager->isSurfaceSessionLock(SURF)))
+        if (!SURF || (SessionLock::mgr() && SessionLock::mgr()->isSurfaceSessionLock(SURF)))
             return fail("error: the window has no surface");
-        const auto KB = g_pSeatManager->m_keyboard.lock();
+        const auto KB = Seat::mgr()->m_keyboard.lock();
         if (!KB)
             return fail("error: no keyboard: the seat has none to take the keymap from");
         const auto KEYBOARDS = keyboardsOf(SURF->client());
@@ -91,10 +91,10 @@ namespace VClick::Keyboard {
         // the layout and the lock keys stay what the app would see from the
         // user's keyboard; the modifiers held are the request's alone
         const auto& STATE = KB->m_modifiersState;
-        const auto  MODS  = g_pInputManager->hyprlandModsToXkb(KB, k.mods);
+        const auto  MODS  = Input::mgr()->hyprlandModsToXkb(KB, k.mods);
         auto        t     = Pointer::nowMs();
 
-        const auto  USER = g_pSeatManager->m_state.keyboardFocus.lock();
+        const auto  USER = Seat::mgr()->state().keyboardFocus.lock();
         if (USER && USER->client() == SURF->client()) {
             // The user's keyboard is in this app: one wl_keyboard, theirs. A
             // leave and an enter around the key would blur their window (a
@@ -103,7 +103,7 @@ namespace VClick::Keyboard {
             // modifier would join the request's.
             if (USER != SURF)
                 return fail("error: busy: the user's keyboard is in another window of this app; retry later");
-            if (!g_pInputManager->getKeysFromAllKBs().empty() || STATE.depressed || STATE.latched)
+            if (!Input::mgr()->getKeysFromAllKBs().empty() || STATE.depressed || STATE.latched)
                 return fail("error: busy: the user holds a key in this app; retry later");
             for (const auto& K : KEYBOARDS) {
                 K->sendMods(MODS, 0, STATE.locked, STATE.group);

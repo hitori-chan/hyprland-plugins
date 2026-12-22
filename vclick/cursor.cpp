@@ -21,13 +21,13 @@
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
-#include <hyprland/src/managers/SessionLockManager.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/sessionLock/SessionLockManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/render/pass/TexPassElement.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
@@ -71,7 +71,7 @@ namespace VClick::Cursor {
         std::string                                             key;     // the theme, size and file size the shapes are for
         std::unordered_map<std::string, std::optional<SThemed>> shapes;  // nullopt: the theme has none
         std::string                                             missing; // a shape render found unloaded
-        SP<CEventLoopTimer>                                     loader;  // loads it from the event loop
+        SP<EventLoop::CEventLoopTimer>                                     loader;  // loads it from the event loop
     } theme;
 
     // what is drawn now
@@ -83,11 +83,11 @@ namespace VClick::Cursor {
         bool                stay   = false; // the human mode: at rest, no fade
         Time::steady_tp     fadeAt;         // whole until then, then fading
         CBox                drawn;          // the box last damaged, global logical px
-        SP<CEventLoopTimer> timer;          // the fade
+        SP<EventLoop::CEventLoopTimer> timer;          // the fade
         PHLWINDOWREF        taken;          // the user's pointer is in this window's app: it has the app's pointer
         bool                frameDrawn = false; // drawn in this frame already (a window can render twice: main and popups)
         Time::steady_tp     since;              // shown since: an animated shape's clock
-        SP<CEventLoopTimer> anim;               // an animated shape's next frame
+        SP<EventLoop::CEventLoopTimer> anim;               // an animated shape's next frame
     } g;
 
     // The theme the session names (XCURSOR_THEME, XCURSOR_SIZE, as the
@@ -132,12 +132,12 @@ namespace VClick::Cursor {
         std::optional<SThemed> out;
         const auto             FILE = Theme::find(W.name, shape, Theme::searchPath());
         const auto             IMG  = FILE.empty() ? std::unexpected("") : Theme::readFile(FILE, W.nominal);
-        if (IMG && g_pHyprRenderer) {
+        if (IMG && Render::renderer()) {
             const double K  = sc<double>(W.size) / IMG->nominal; // the file's px to logical px
             const auto&  F0 = IMG->frames.front();
             SThemed      t{.size = {F0.w * K, F0.h * K}, .hotspot = {F0.hotX * K, F0.hotY * K}};
             for (const auto& f : IMG->frames) {
-                auto tex = g_pHyprRenderer->createTexture(DRM_FORMAT_ARGB8888, rc<uint8_t*>(const_cast<uint32_t*>(f.argb.data())), f.w * 4, Vector2D{f.w, f.h});
+                auto tex = Render::renderer()->createTexture(DRM_FORMAT_ARGB8888, rc<uint8_t*>(const_cast<uint32_t*>(f.argb.data())), f.w * 4, Vector2D{f.w, f.h});
                 if (!tex)
                     break;
                 t.frames.emplace_back(std::move(tex));
@@ -225,14 +225,14 @@ namespace VClick::Cursor {
     }
 
     static void damage() {
-        if (!g_pHyprRenderer)
+        if (!Render::renderer())
             return;
         if (!g.drawn.empty())
-            g_pHyprRenderer->damageBox(g.drawn.copy().expand(2));
+            Render::renderer()->damageBox(g.drawn.copy().expand(2));
         const auto BOX = box();
         g.drawn        = BOX ? *BOX : CBox{};
         if (BOX)
-            g_pHyprRenderer->damageBox(BOX->copy().expand(2));
+            Render::renderer()->damageBox(BOX->copy().expand(2));
     }
 
     static float alpha() {
@@ -245,8 +245,8 @@ namespace VClick::Cursor {
     }
 
     static void stopTimer() {
-        if (g.timer && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(g.timer);
+        if (g.timer && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(g.timer);
         g.timer.reset();
     }
 
@@ -264,25 +264,25 @@ namespace VClick::Cursor {
     void prepare(const PHLWINDOW& w) {
         if (w)
             imageFor(w, true);
-        if (!theme.loader && g_pEventLoopManager) {
-            theme.loader = makeShared<CEventLoopTimer>(
+        if (!theme.loader && EventLoop::mgr()) {
+            theme.loader = makeShared<EventLoop::CEventLoopTimer>(
                 std::nullopt,
-                [](SP<CEventLoopTimer>, void*) {
+                [](SP<EventLoop::CEventLoopTimer>, void*) {
                     if (const auto SHAPE = std::exchange(theme.missing, ""); !SHAPE.empty() && loadShape(SHAPE) && g.shown)
                         damage();
                 },
                 nullptr);
-            g.anim = makeShared<CEventLoopTimer>(
+            g.anim = makeShared<EventLoop::CEventLoopTimer>(
                 std::nullopt,
-                [](SP<CEventLoopTimer>, void*) {
+                [](SP<EventLoop::CEventLoopTimer>, void*) {
                     if (g.shown)
                         damage();
                 },
                 nullptr);
-            g_pEventLoopManager->addTimer(theme.loader);
-            g_pEventLoopManager->addTimer(g.anim);
+            EventLoop::mgr()->addTimer(theme.loader);
+            EventLoop::mgr()->addTimer(g.anim);
         }
-        if (arrow || !g_pHyprRenderer)
+        if (arrow || !Render::renderer())
             return;
         static constexpr std::array<std::string_view, ARROW_H> ART = {
             "B...........", "BB..........", "BWB.........", "BWWB........", "BWWWB.......", "BWWWWB......", "BWWWWWB.....",
@@ -300,7 +300,7 @@ namespace VClick::Cursor {
                 p[3]               = 255; // opaque: premultiplied either way
             }
         }
-        arrow = g_pHyprRenderer->createTexture(ARROW_W, ARROW_H, px.data());
+        arrow = Render::renderer()->createTexture(ARROW_W, ARROW_H, px.data());
     }
 
     void show(const PHLWINDOW& w, const Vector2D& pos) {
@@ -343,13 +343,13 @@ namespace VClick::Cursor {
     }
 
     void userMoved() {
-        if (g_pCompositor->m_isShuttingDown)
+        if (Core::compositor()->m_isShuttingDown)
             return;
         if (const auto T = g.taken.lock(); T && !Pointer::userIn(Pointer::clientOf(T))) {
             // the user's pointer left the app: its pointer was last where
             // they left the window, so the next input there starts there
             if (Desktop::View::validMapped(T)) {
-                const auto AT = g_pInputManager->getMouseCoordsInternal() - Pointer::windowPos(T);
+                const auto AT = Input::mgr()->getMouseCoordsInternal() - Pointer::windowPos(T);
                 Pointer::rememberPos(T, Path::clampTo(AT, Pointer::windowSize(T)));
             }
             g.taken.reset();
@@ -387,8 +387,8 @@ namespace VClick::Cursor {
         }
         g.fadeAt = Time::steadyNow() + std::chrono::milliseconds(LINGER_MS);
         stopTimer();
-        g.timer = makeShared<CEventLoopTimer>(std::chrono::milliseconds(LINGER_MS), [](SP<CEventLoopTimer>, void*) { fadeTick(); }, nullptr);
-        g_pEventLoopManager->addTimer(g.timer);
+        g.timer = makeShared<EventLoop::CEventLoopTimer>(std::chrono::milliseconds(LINGER_MS), [](SP<EventLoop::CEventLoopTimer>, void*) { fadeTick(); }, nullptr);
+        EventLoop::mgr()->addTimer(g.timer);
     }
 
     void render(const Event::SRenderStageEvent& ev) {
@@ -407,7 +407,7 @@ namespace VClick::Cursor {
         // later in the pass and cover the cursor where they cover the app
         if (!W || CTX.m_data.currentWindow.lock() != W || !Desktop::View::validMapped(W))
             return;
-        if (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked())
+        if (SessionLock::mgr() && SessionLock::mgr()->isSessionLocked())
             return;
         if (Pointer::userIn(Pointer::clientOf(W)))
             return; // the app's pointer is the user's: one cursor in it, theirs
@@ -431,7 +431,7 @@ namespace VClick::Cursor {
         data.box     = at.round();
         data.a       = A;
         data.clipBox = clip.round();
-        g_pHyprRenderer->addPassElement(ev.context->get(), makeUnique<CTexPassElement>(std::move(data)));
+        Render::renderer()->addPassElement(ev.context->get(), makeUnique<CTexPassElement>(std::move(data)));
         g.frameDrawn = true;
         if (IMG.surf && !CTX.m_blockSurfaceFeedback)
             IMG.surf->frame(Time::steadyNow()); // an animated cursor keeps going
@@ -481,8 +481,8 @@ namespace VClick::Cursor {
     void reset() {
         hide();
         for (auto* t : {&theme.loader, &g.anim}) {
-            if (*t && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(*t);
+            if (*t && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(*t);
             t->reset();
         }
         g.taken.reset();

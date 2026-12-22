@@ -6,9 +6,9 @@
 #pragma once
 
 #include <hyprland/src/Compositor.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <hyprutils/memory/SharedPtr.hpp>
 #include <hyprutils/os/FileDescriptor.hpp>
@@ -38,10 +38,10 @@ namespace Awesome {
 
         bool request(size_t maxBytes, std::function<void(std::string)> done) {
             cancel();
-            if (maxBytes == 0 || !done || !g_pSeatManager || !g_pCompositor || !g_pCompositor->m_wlEventLoop || !g_pEventLoopManager)
+            if (maxBytes == 0 || !done || !Seat::mgr() || !Core::compositor() || !Core::compositor()->m_wlEventLoop || !EventLoop::mgr())
                 return false;
 
-            const auto SOURCE = g_pSeatManager->m_selection.currentSelection.lock();
+            const auto SOURCE = Seat::mgr()->m_selection.currentSelection.lock();
             if (!SOURCE)
                 return false;
 
@@ -70,15 +70,15 @@ namespace Awesome {
             m_maxBytes = maxBytes;
             m_done     = std::move(done);
             m_data.clear();
-            m_source = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, m_fd, WL_EVENT_READABLE | WL_EVENT_HANGUP | WL_EVENT_ERROR, readable, this);
+            m_source = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, m_fd, WL_EVENT_READABLE | WL_EVENT_HANGUP | WL_EVENT_ERROR, readable, this);
             if (!m_source) {
                 close(fds[1]);
                 cancel();
                 return false;
             }
 
-            m_timeout = makeShared<CEventLoopTimer>(std::chrono::milliseconds(1500), [](SP<CEventLoopTimer>, void* data) { static_cast<CClipboardRead*>(data)->cancel(); }, this);
-            g_pEventLoopManager->addTimer(m_timeout);
+            m_timeout = makeShared<EventLoop::CEventLoopTimer>(std::chrono::milliseconds(1500), [](SP<EventLoop::CEventLoopTimer>, void* data) { static_cast<CClipboardRead*>(data)->cancel(); }, this);
+            EventLoop::mgr()->addTimer(m_timeout);
 
             Hyprutils::OS::CFileDescriptor WRITE{fds[1]};
             try {
@@ -92,8 +92,8 @@ namespace Awesome {
         }
 
         void cancel() {
-            if (m_timeout && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(m_timeout);
+            if (m_timeout && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(m_timeout);
             m_timeout.reset();
             if (m_source)
                 wl_event_source_remove(m_source);
@@ -144,8 +144,8 @@ namespace Awesome {
         void finish() {
             auto DATA = std::move(m_data);
             auto DONE = std::move(m_done);
-            if (m_timeout && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(m_timeout);
+            if (m_timeout && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(m_timeout);
             m_timeout.reset();
             if (m_source)
                 wl_event_source_remove(m_source);
@@ -162,7 +162,7 @@ namespace Awesome {
 
         int                              m_fd = -1;
         wl_event_source*                 m_source = nullptr;
-        SP<CEventLoopTimer>              m_timeout;
+        SP<EventLoop::CEventLoopTimer>              m_timeout;
         size_t                           m_maxBytes = 0;
         std::string                      m_data;
         std::function<void(std::string)> m_done;

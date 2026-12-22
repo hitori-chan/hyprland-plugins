@@ -46,7 +46,7 @@
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/supplementary/DragController.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 
 #include <array>
 #include <cmath>
@@ -92,7 +92,7 @@ namespace Awesome::Windows::Snap {
         void damageZone() {
             if (!zoneBox())
                 return;
-            g_pHyprRenderer->damageBox(CBox{*zoneBox()}.expand(2)); // fill + outline
+            Render::renderer()->damageBox(CBox{*zoneBox()}.expand(2)); // fill + outline
         }
 
         // detect_screen_edges: the cursor against the WHOLE screen box
@@ -238,7 +238,7 @@ namespace Awesome::Windows::Snap {
         }
 
         SP<Layout::ITarget> floatingDragTarget(bool resize) {
-            if (!g_layoutManager)
+            if (!Layout::mgr())
                 return nullptr;
 
             // the keybind layer wipes the controller's reached-flag at the
@@ -248,7 +248,7 @@ namespace Awesome::Windows::Snap {
             // forever. No threshold means the window is picked up at press.
             static auto PDRAGTHRESHOLD = CConfigValue<Config::INTEGER>("binds:drag_threshold");
 
-            const auto& DC = g_layoutManager->dragController();
+            const auto& DC = Layout::mgr()->dragController();
             auto        t  = DC->target();
             if (!t || (resize ? DC->mode() < MBIND_RESIZE : DC->mode() != MBIND_MOVE) || !(DC->dragThresholdReached() || *PDRAGTHRESHOLD <= 0) || DC->draggingTiled() || !t->floating())
                 return nullptr;
@@ -273,7 +273,7 @@ namespace Awesome::Windows::Snap {
             if (D <= 0 || sessionLocked())
                 return;
             {
-                const auto CURSOR = g_pInputManager->getMouseCoordsInternal();
+                const auto CURSOR = Input::mgr()->getMouseCoordsInternal();
                 const auto MON = monitorAt(CURSOR);
                 if (!MON)
                     return;
@@ -401,7 +401,7 @@ namespace Awesome::Windows::Snap {
         resizeStart().reset();
         Tile::snapped(T->window(), false); // the drag lifts a tile out of its slot
 
-        const auto POS = g_pInputManager->getMouseCoordsInternal();
+        const auto POS = Input::mgr()->getMouseCoordsInternal();
         const auto MON = monitorContaining(POS);
         if (!MON) {
             if (zoneBox())
@@ -527,9 +527,9 @@ namespace Awesome::Windows::Snap {
 
     inline void init() {
         Canvas::inst().addLayer(&zoneLayer(), eLayerZ::SNAP);
-        if (!g_layoutManager)
+        if (!Layout::mgr())
             return;
-        auto& DRAG = g_layoutManager->dragController()->m_events;
+        auto& DRAG = Layout::mgr()->dragController()->m_events;
         supervisor().listen(DRAG.motion, []() { applyMagnet(); });
         // a drag ends on paths no input reaches (the dragged window closed,
         // togglefloating): the preview goes with it

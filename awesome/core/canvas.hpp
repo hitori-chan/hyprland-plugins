@@ -31,7 +31,7 @@
 #include <hyprland/src/state/MonitorState.hpp>
 
 using ITexture  = Render::ITexture;
-using Render::GL::g_pHyprOpenGL;
+using Render::GL::gl;
 
 #include <algorithm>
 #include <cstddef>
@@ -71,7 +71,7 @@ namespace Awesome {
         // change: a real change brings this warm (not the stale rewarm), so a
         // texture that failed to build gets its chances again
         bool beginWarm(bool change = true) {
-            if (inPass || inRender || !g_pCompositor)
+            if (inPass || inRender || !Core::compositor())
                 return false;
             if (change)
                 m_staleStreak = 0;
@@ -288,7 +288,7 @@ namespace Awesome {
             if (!paints())
                 return;
             if (const auto B = toPhys(global); drawable(B))
-                g_pHyprOpenGL->renderRect(*rctx, B, faded(c), {.round = round, .roundingPower = rp});
+                Render::GL::gl()->renderRect(*rctx, B, faded(c), {.round = round, .roundingPower = rp});
         }
         // What follows paints inside `global` alone until the guard goes
         // (the center's scrolled page). The renderer's own clip: the render
@@ -321,7 +321,7 @@ namespace Awesome {
             if (!paints())
                 return;
             if (const auto B = toPhys(global); drawable(B))
-                g_pHyprOpenGL->renderRect(*rctx, B, faded(c), {.round = round, .roundingPower = rp, .blur = blurOn(), .blurA = alpha});
+                Render::GL::gl()->renderRect(*rctx, B, faded(c), {.round = round, .roundingPower = rp, .blur = blurOn(), .blurA = alpha});
         }
         // a hairline OUTSIDE the box (the fork grows the box by the border);
         // px is logical — renderBorder applies the monitor scale itself
@@ -331,14 +331,14 @@ namespace Awesome {
             const auto B = toPhys(global);
             if (!drawable(B))
                 return;
-            g_pHyprOpenGL->renderBorder(*rctx, B, gradient(c), {.round = round, .roundingPower = rp, .borderSize = std::max(1, (int)std::lround(px)), .a = alpha});
+            Render::GL::gl()->renderBorder(*rctx, B, gradient(c), {.round = round, .roundingPower = rp, .borderSize = std::max(1, (int)std::lround(px)), .a = alpha});
         }
         // a drop; `clear` is the glass it falls from, drawn first and kept out
         // of it: a clear glass shows its backdrop, never its own drop
         void shadow(const CBox& global, Math::SCornerRadii round, float rp, int range, const CHyprColor& c = tShadow(), std::optional<CBox> clear = {}) const {
             if (!paints() || !drawable(toPhys(global)))
                 return;
-            g_pHyprOpenGL->renderRoundedShadow(*rctx, toPhys(global), round, rp, (int)std::lround(range * scale), gradient(c), alpha, Render::SWindowRenderPresentation{},
+            Render::GL::gl()->renderRoundedShadow(*rctx, toPhys(global), round, rp, (int)std::lround(range * scale), gradient(c), alpha, Render::SWindowRenderPresentation{},
                                                clear ? std::optional{toPhys(*clear)} : std::nullopt);
         }
         // The Frost material, the one recipe every floating surface wears:
@@ -386,14 +386,14 @@ namespace Awesome {
         void texAt(const SP<ITexture>& t, const CBox& phys) const {
             if (!paints() || !t || t->m_texID == 0)
                 return;
-            g_pHyprOpenGL->renderTexture(*rctx, t, phys, {.a = alpha});
+            Render::GL::gl()->renderTexture(*rctx, t, phys, {.a = alpha});
         }
         // native px at a logical position
         void tex(const SP<ITexture>& t, double gx, double gy) const {
             if (!paints() || !t || t->m_texID == 0)
                 return;
             const auto P = toPhys(CBox{gx, gy, 1, 1});
-            g_pHyprOpenGL->renderTexture(*rctx, t, CBox{(double)P.x, (double)P.y, t->m_size.x, t->m_size.y}, {.a = alpha});
+            Render::GL::gl()->renderTexture(*rctx, t, CBox{(double)P.x, (double)P.y, t->m_size.x, t->m_size.y}, {.a = alpha});
         }
         // center the texture inside the cell at native size
         void texIn(const SP<ITexture>& t, const CBox& cell) const {
@@ -401,7 +401,7 @@ namespace Awesome {
                 return;
             const auto B = toPhys(cell);
             CBox       b{B.x + (B.w - t->m_size.x) / 2.0, B.y + (B.h - t->m_size.y) / 2.0, t->m_size.x, t->m_size.y};
-            g_pHyprOpenGL->renderTexture(*rctx, t, b.round(), {.a = alpha});
+            Render::GL::gl()->renderTexture(*rctx, t, b.round(), {.a = alpha});
         }
         // Contain-fit: scale to fill the cell as far as aspect allows,
         // centered. renderTexture stretches to its box, so a non-square icon
@@ -416,7 +416,7 @@ namespace Awesome {
             const double S = std::min(B.w / TW, B.h / TH);
             const double W = TW * S, H = TH * S;
             CBox         b{B.x + (B.w - W) / 2.0, B.y + (B.h - H) / 2.0, W, H};
-            g_pHyprOpenGL->renderTexture(*rctx, t, b.round(), {.a = alpha, .round = round, .roundingPower = rp});
+            Render::GL::gl()->renderTexture(*rctx, t, b.round(), {.a = alpha, .round = round, .roundingPower = rp});
         }
     };
 
@@ -566,7 +566,7 @@ namespace Awesome {
                     CRegion box{*BB};
                     box.scale(mon->m_scale);
                     CRegion reach = box.copy();
-                    g_pHyprRenderer->expandBlurDamage(reach, mon);
+                    Render::renderer()->expandBlurDamage(reach, mon);
                     if (reach.intersect(damage).empty())
                         continue;
                     damage.add(box);

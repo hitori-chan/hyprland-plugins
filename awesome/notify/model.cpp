@@ -52,8 +52,8 @@ namespace Awesome::Notify {
     }
 
     namespace Model {
-        static SP<CEventLoopTimer> expiry;
-        static SP<CEventLoopTimer> clearWindow; // Clear All's undo window
+        static SP<EventLoop::CEventLoopTimer> expiry;
+        static SP<EventLoop::CEventLoopTimer> clearWindow; // Clear All's undo window
         static uint32_t            nextId     = 1;
         static bool                suspended  = false; // DND: the remembered option, as last applied
         static CWallTimer          dndEnd;             // a timed DND's end, through a suspend too
@@ -1437,9 +1437,9 @@ namespace Awesome::Notify {
 
         void init() {
             Policy::prune();
-            expiry = makeShared<CEventLoopTimer>(
+            expiry = makeShared<EventLoop::CEventLoopTimer>(
                 std::nullopt,
-                [](SP<CEventLoopTimer>, void*) {
+                [](SP<EventLoop::CEventLoopTimer>, void*) {
                     // RESIDENCY: a due banner emits reason 1 EXPIRED once
                     // and hides only the popup — the card stays in the
                     // shade until dismissed/acted. Transient and progress
@@ -1470,26 +1470,26 @@ namespace Awesome::Notify {
                     rearmExpiry();
                 },
                 nullptr);
-            g_pEventLoopManager->addTimer(expiry);
-            clearWindow = makeShared<CEventLoopTimer>(
+            EventLoop::mgr()->addTimer(expiry);
+            clearWindow = makeShared<EventLoop::CEventLoopTimer>(
                 std::nullopt,
-                [](SP<CEventLoopTimer>, void*) {
+                [](SP<EventLoop::CEventLoopTimer>, void*) {
                     if (!Awesome::compositorShuttingDown())
                         commitClear();
                 },
                 nullptr);
-            g_pEventLoopManager->addTimer(clearWindow);
+            EventLoop::mgr()->addTimer(clearWindow);
             dndEnd.start(applySuspend);
             applySuspend(); // the remembered DND holds from the first arrival
         }
 
         void exit() {
-            if (expiry && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(expiry);
+            if (expiry && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(expiry);
             expiry.reset();
             // the bus went first: the hidden cards die with the rest, unsent
-            if (clearWindow && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(clearWindow);
+            if (clearWindow && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(clearWindow);
             clearWindow.reset();
             dndEnd.stop();
             Quiet::exit();

@@ -36,7 +36,7 @@ namespace Awesome::Shell {
         static uint64_t   appsVersion = 0; // the index version apps were built from
         static bool       appsBuilt   = false;
         static Awesome::CAsyncFileIndex completionIndex;
-        static SP<CEventLoopTimer>           indexPoll;
+        static SP<EventLoop::CEventLoopTimer>           indexPoll;
         static Awesome::Keys::CRepeat       repeat; // the held-key repeat (see onKey)
         static uint64_t                      completionGeneration = 0;
         static uint64_t                      activationGeneration = 0;
@@ -1043,17 +1043,17 @@ namespace Awesome::Shell {
 
     namespace Menubar {
         void init() {
-            if (!g_pEventLoopManager || !g_pCompositor || !completionIndex.init(g_pCompositor->m_wlEventLoop))
+            if (!EventLoop::mgr() || !Core::compositor() || !completionIndex.init(Core::compositor()->m_wlEventLoop))
                 return;
             ++activationGeneration;
-            indexPoll = makeShared<CEventLoopTimer>(
+            indexPoll = makeShared<EventLoop::CEventLoopTimer>(
                 std::nullopt,
-                [](SP<CEventLoopTimer> self, void*) {
+                [](SP<EventLoop::CEventLoopTimer> self, void*) {
                     pollCompletion();
                     self->updateTimeout(compScanning ? std::optional{std::chrono::milliseconds(16)} : std::nullopt);
                 },
                 nullptr);
-            g_pEventLoopManager->addTimer(indexPoll);
+            EventLoop::mgr()->addTimer(indexPoll);
             // the index changed (its first scan's batches, a refresh landing):
             // an open launcher lists it now, a closed one at its next open
             Awesome::CDesktopIndex::inst().subscribe([]() {
@@ -1086,8 +1086,8 @@ namespace Awesome::Shell {
             activations.clear(); // before the tray's bus closes
             close();
             clipboard.cancel();
-            if (indexPoll && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(indexPoll);
+            if (indexPoll && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(indexPoll);
             indexPoll.reset();
             repeat.teardown();
             completionIndex.exit();

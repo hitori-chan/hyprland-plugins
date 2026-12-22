@@ -145,12 +145,12 @@ namespace Awesome {
     }
 
     void CRasterWorker::start() {
-        if (m_eventFd >= 0 || !g_pCompositor || !g_pCompositor->m_wlEventLoop)
+        if (m_eventFd >= 0 || !Core::compositor() || !Core::compositor()->m_wlEventLoop)
             return;
         m_eventFd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
         if (m_eventFd < 0)
             return;
-        m_source = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, m_eventFd, WL_EVENT_READABLE, onReady, this);
+        m_source = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, m_eventFd, WL_EVENT_READABLE, onReady, this);
         if (!m_source) {
             close(m_eventFd);
             m_eventFd = -1;

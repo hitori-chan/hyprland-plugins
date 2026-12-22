@@ -507,7 +507,7 @@ namespace Awesome::Notify {
 
         g_object_unref(layout);
         cairo_surface_flush(SURF);
-        auto tex = g_pHyprRenderer->createTexture(SURF);
+        auto tex = Render::renderer()->createTexture(SURF);
         cairo_destroy(CR);
         cairo_surface_destroy(SURF);
         return tex;

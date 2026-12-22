@@ -41,7 +41,7 @@ namespace Awesome::Notify {
         static int                    suspendPresses = 0;
         static std::optional<int64_t> suspendSet; // a timed call's setSuspend value, before the presses
         int                           luaSuspend(lua_State* L) {
-            if (!g_pEventLoopManager)
+            if (!EventLoop::mgr())
                 return 0; // presses must not accumulate with no drain to run them
             if (lua_gettop(L) >= 1 && lua_type(L, 1) == LUA_TNUMBER) {
                 const double MIN = lua_tonumber(L, 1);
@@ -87,7 +87,7 @@ namespace Awesome::Notify {
     static Vector2D lastMovePos{-1, -1};
 
     void queueCenterToggle(PHLMONITOR on) {
-        if (!g_pEventLoopManager)
+        if (!EventLoop::mgr())
             return;
         centerOn = on;
         if (++centerPresses > 1)

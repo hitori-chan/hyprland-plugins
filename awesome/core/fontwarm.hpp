@@ -11,8 +11,8 @@
 #include "config.hpp"
 #include "text.hpp"
 
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 
 #include <pango/pangocairo.h>
@@ -37,13 +37,13 @@ namespace Awesome {
 
         void start() {
             stop();
-            m_timer = makeShared<CEventLoopTimer>(START, [this](SP<CEventLoopTimer>, void*) { step(); }, nullptr);
-            g_pEventLoopManager->addTimer(m_timer);
+            m_timer = makeShared<EventLoop::CEventLoopTimer>(START, [this](SP<EventLoop::CEventLoopTimer>, void*) { step(); }, nullptr);
+            EventLoop::mgr()->addTimer(m_timer);
         }
 
         void stop() {
-            if (m_timer && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(m_timer);
+            if (m_timer && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(m_timer);
             m_timer.reset();
             m_faces.clear();
             m_next = 0;
@@ -124,7 +124,7 @@ namespace Awesome {
             cairo_surface_destroy(surf);
         }
 
-        SP<CEventLoopTimer> m_timer;
+        SP<EventLoop::CEventLoopTimer> m_timer;
         std::vector<SFace>  m_faces;
         size_t              m_next = 0;
     };

@@ -145,7 +145,7 @@ namespace Awesome::Notify {
         Vector2D at;
         bool     live = false;
     } press;
-    static SP<CEventLoopTimer> holdTimer;
+    static SP<EventLoop::CEventLoopTimer> holdTimer;
     constexpr auto             HOLD = std::chrono::milliseconds(450);
     constexpr double           SLOP = 6; // logical px
 
@@ -342,14 +342,14 @@ namespace Awesome::Notify {
                 swallowRelease &= ~BIT;
                 info.cancelled = true;
                 if (BIT == 1u)
-                    releaseLeft(g_pInputManager->getMouseCoordsInternal());
+                    releaseLeft(Input::mgr()->getMouseCoordsInternal());
             } else if (!info.cancelled) // a release the shell module swallowed ends a press we never counted
                 heldButtons = std::max(0, heldButtons - 1);
             return;
         }
         // the compositor holds nothing: no count can be live (a pointer
         // unplugged mid-press never sends its release)
-        if (g_pInputManager && !g_pInputManager->hasHeldButtons())
+        if (Input::mgr() && !Input::mgr()->hasHeldButtons())
             heldButtons = 0;
 
         // the shell module runs first: a press it swallowed (strip click, open tray
@@ -358,7 +358,7 @@ namespace Awesome::Notify {
         if (info.cancelled)
             return;
 
-        const auto COORDS = g_pInputManager->getMouseCoordsInternal();
+        const auto COORDS = Input::mgr()->getMouseCoordsInternal();
         const auto CARD   = BIT ? cardAt(COORDS) : nullptr;
         const bool MENU   = CardMenu::isOpen();
 
@@ -457,7 +457,7 @@ namespace Awesome::Notify {
             return;
         if (Awesome::nativePointerGrabActive() || Awesome::nativeLayerOwnsPointer())
             return;
-        const auto CARD = cardAt(g_pInputManager->getMouseCoordsInternal());
+        const auto CARD = cardAt(Input::mgr()->getMouseCoordsInternal());
         if (!CARD)
             return; // outside the panel: windows scroll normally
         // a banner's menu over a window keeps the window's wheel
@@ -685,7 +685,7 @@ namespace Awesome::Notify {
             return;
         pointerOwned = false;
         cursorHand   = false;
-        Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+        Pointer::Cursor::overrideController()->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
     }
 
     // The cards own the pointer over them: hover must not leak to the window
@@ -718,12 +718,12 @@ namespace Awesome::Notify {
 
         // the exact position, as the press tests it: the event's is floored,
         // and a card edge at a fractional scale falls between the two
-        const auto P = g_pInputManager ? g_pInputManager->getMouseCoordsInternal() : pos;
+        const auto P = Input::mgr() ? Input::mgr()->getMouseCoordsInternal() : pos;
         if (press.live && holdTimer && P.distance(press.at) > SLOP)
             holdTimer->updateTimeout(std::nullopt); // drifted: still a click, never a hold
         const auto CARD = cardAt(P);
         if (!CARD || heldButtons > 0 || Awesome::nativePointerGrabActive() || Awesome::nativeLayerOwnsPointer() ||
-            (g_layoutManager && g_layoutManager->dragController()->target())) {
+            (Layout::mgr() && Layout::mgr()->dragController()->target())) {
             setHovered({});
             releasePointer();
             return;
@@ -745,16 +745,16 @@ namespace Awesome::Notify {
         const bool ONLINK = PART == 0 && linkAt(*CARD, P) >= 0; // a hyperlink shows the hand (GTK convention)
 
         const bool ENTERING = !pointerOwned;
-        if (ENTERING || !g_pSeatManager->m_state.pointerFocus.expired()) {
+        if (ENTERING || !Seat::mgr()->state().pointerFocus.expired()) {
             pointerOwned = true;
             // the app under the surface gets its leave — on entry, and again
             // after a native re-send (a map, a group add) entered it beneath
-            g_pSeatManager->setPointerFocus(nullptr, {});
+            Seat::mgr()->setPointerFocus(nullptr, {});
         }
         // set the shape on entry, and re-set only when it flips (a still stream
         // of motion must not re-assert the override every event)
         if (ENTERING || cursorHand != ONLINK) {
-            Pointer::Cursor::overrideController->setOverride(ONLINK ? "pointer" : "left_ptr", Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+            Pointer::Cursor::overrideController()->setOverride(ONLINK ? "pointer" : "left_ptr", Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
             cursorHand = ONLINK;
         }
     }
@@ -766,7 +766,7 @@ namespace Awesome::Notify {
     // own refocus; match it. Runs from the notifChanged doLater, never an
     // input emission.
     void refreshPointerOwnership() {
-        const auto COORDS = g_pInputManager->getMouseCoordsInternal();
+        const auto COORDS = Input::mgr()->getMouseCoordsInternal();
         const auto CARD   = cardAt(COORDS);
         if (CARD) { // a reflow can slide another surface under the still pointer
             SHover h;
@@ -780,13 +780,13 @@ namespace Awesome::Notify {
         if (!pointerOwned || CARD)
             return;
         releasePointer();
-        g_pInputManager->simulateMouseMovement(); // the window beneath gets its enter back
+        Input::mgr()->simulateMouseMovement(); // the window beneath gets its enter back
     }
 
     void inputInit() {
-        holdTimer = makeShared<CEventLoopTimer>(
+        holdTimer = makeShared<EventLoop::CEventLoopTimer>(
             std::nullopt,
-            [](SP<CEventLoopTimer>, void*) {
+            [](SP<EventLoop::CEventLoopTimer>, void*) {
                 // the press it was armed for, still down; a lock or a native
                 // capture since dropped it (onInputBlocked)
                 if (!press.live)
@@ -795,7 +795,7 @@ namespace Awesome::Notify {
                 CardMenu::open(press.hit.id, press.at);
             },
             nullptr);
-        g_pEventLoopManager->addTimer(holdTimer);
+        EventLoop::mgr()->addTimer(holdTimer);
     }
 
     void inputExit() {
@@ -803,8 +803,8 @@ namespace Awesome::Notify {
         pendingEsc.reset();
         keys.reset();
         dropPress();
-        if (holdTimer && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(holdTimer);
+        if (holdTimer && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(holdTimer);
         holdTimer.reset();
         CardMenu::exit();
         swallowRelease = 0;

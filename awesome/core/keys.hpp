@@ -6,8 +6,8 @@
 
 #include "queries.hpp"
 
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <xkbcommon/xkbcommon.h>
 
@@ -24,18 +24,18 @@ namespace Awesome::Keys {
     // it emits it, so the one holding the key is the typist; a synthesized
     // repeat finds the key still held there.
     inline SP<IKeyboard> keyboardFor(uint32_t keycode) {
-        if (g_pInputManager)
-            for (const auto& K : g_pInputManager->m_keyboards)
+        if (Input::mgr())
+            for (const auto& K : Input::mgr()->m_keyboards)
                 if (K && K->m_enabled && K->m_xkbState && K->getPressed(keycode))
                     return K;
-        return g_pSeatManager ? g_pSeatManager->m_keyboard.lock() : nullptr;
+        return Seat::mgr() ? Seat::mgr()->m_keyboard.lock() : nullptr;
     }
 
     // some enabled keyboard still holds the key: a repeat's liveness (a
     // device unplugged mid-hold never sends the release)
     inline bool held(uint32_t keycode) {
-        if (g_pInputManager)
-            for (const auto& K : g_pInputManager->m_keyboards)
+        if (Input::mgr())
+            for (const auto& K : Input::mgr()->m_keyboards)
                 if (K && K->m_enabled && K->getPressed(keycode))
                     return true;
         return false;
@@ -45,7 +45,7 @@ namespace Awesome::Keys {
     // over the prompt) owns typing natively: a prompt steps aside instead of
     // eating what is typed into it.
     inline bool exclusiveLayer() {
-        return g_pInputManager && !g_pInputManager->m_exclusiveKeyboardLSes.empty();
+        return Input::mgr() && Input::mgr()->hasExclusiveKeyboardLayer();
     }
 
     // The compositor repeats only its own binds; clients repeat on their
@@ -61,16 +61,16 @@ namespace Awesome::Keys {
 
         void init(FN fn) {
             m_fn = fn;
-            if (!g_pEventLoopManager)
+            if (!EventLoop::mgr())
                 return;
-            m_timer = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { tick(); }, nullptr);
-            g_pEventLoopManager->addTimer(m_timer);
+            m_timer = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [this](SP<EventLoop::CEventLoopTimer>, void*) { tick(); }, nullptr);
+            EventLoop::mgr()->addTimer(m_timer);
         }
 
         void teardown() {
             m_key = 0;
-            if (m_timer && g_pEventLoopManager)
-                g_pEventLoopManager->removeTimer(m_timer);
+            if (m_timer && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(m_timer);
             m_timer.reset();
         }
 
@@ -116,7 +116,7 @@ namespace Awesome::Keys {
         }
 
         FN                  m_fn  = nullptr;
-        SP<CEventLoopTimer> m_timer;
+        SP<EventLoop::CEventLoopTimer> m_timer;
         uint32_t            m_key = 0; // evdev code; 0 = none
         int                 m_gap = 0; // ms between repeats
     };

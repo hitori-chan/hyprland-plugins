@@ -82,7 +82,7 @@ namespace Awesome::Shell {
         // the compositor holds nothing: no count can be live (a pointer
         // unplugged mid-press never sends its release, and the strip would
         // pass every later press through as part of a grab)
-        if (g_pInputManager && !g_pInputManager->hasHeldButtons())
+        if (Input::mgr() && !Input::mgr()->hasHeldButtons())
             heldButtons = 0;
 
         // no mouse button: native input
@@ -100,7 +100,7 @@ namespace Awesome::Shell {
         if (Awesome::nativeLayerOwnsPointer())
             return;
 
-        const auto POS = g_pInputManager->getMouseCoordsInternal();
+        const auto POS = Input::mgr()->getMouseCoordsInternal();
         const auto MON = monitorAt(POS);
         if (!MON) {
             heldButtons++;
@@ -249,7 +249,7 @@ namespace Awesome::Shell {
     static Wheel::CNotches notches; // the strip's remainder
 
     void onMouseAxis(const IPointer::SAxisEvent& e, Event::SCallbackInfo& info) {
-        const auto POS = g_pInputManager->getMouseCoordsInternal();
+        const auto POS = Input::mgr()->getMouseCoordsInternal();
         const auto MON = monitorAt(POS);
         if (!MON)
             return;
@@ -366,11 +366,11 @@ namespace Awesome::Shell {
     static void setBarHover(const SBarHover& h) {
         if (h == barHover)
             return;
-        if (g_pHyprRenderer) {
+        if (Render::renderer()) {
             if (barHover.widget)
-                g_pHyprRenderer->damageBox(CBox{barHover.box}.expand(1));
+                Render::renderer()->damageBox(CBox{barHover.box}.expand(1));
             if (h.widget)
-                g_pHyprRenderer->damageBox(CBox{h.box}.expand(1));
+                Render::renderer()->damageBox(CBox{h.box}.expand(1));
         }
         barHover = h;
         Battery::hover(h); // its note waits on a rest
@@ -399,15 +399,15 @@ namespace Awesome::Shell {
         if (IT == hits.end())
             setBarHover({});
         else if (IT->box != barHover.box) {
-            if (g_pHyprRenderer) {
-                g_pHyprRenderer->damageBox(CBox{barHover.box}.expand(1));
-                g_pHyprRenderer->damageBox(CBox{IT->box}.expand(1));
+            if (Render::renderer()) {
+                Render::renderer()->damageBox(CBox{barHover.box}.expand(1));
+                Render::renderer()->damageBox(CBox{IT->box}.expand(1));
             }
             barHover.box = IT->box;
         }
         // then the cell under a pointer that did not move
         if (pointerOwned && !Awesome::sessionLocked())
-            barHoverAt(mon, g_pInputManager->getMouseCoordsInternal());
+            barHoverAt(mon, Input::mgr()->getMouseCoordsInternal());
     }
 
     void releasePointer() {
@@ -415,7 +415,7 @@ namespace Awesome::Shell {
         if (!pointerOwned)
             return;
         pointerOwned = false;
-        Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+        Pointer::Cursor::overrideController()->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
     }
 
     void menuHoverAt(const Vector2D& pos) {
@@ -449,7 +449,7 @@ namespace Awesome::Shell {
     }
 
     void onMouseMove(const Vector2D& pos, Event::SCallbackInfo& info) {
-        const bool GRABBED = heldButtons > 0 || Awesome::nativePointerGrabActive() || (g_layoutManager && g_layoutManager->dragController()->target());
+        const bool GRABBED = heldButtons > 0 || Awesome::nativePointerGrabActive() || (Layout::mgr() && Layout::mgr()->dragController()->target());
 
         menuHoverAt(pos);
 
@@ -468,10 +468,10 @@ namespace Awesome::Shell {
         barHoverAt(MON, pos);
         if (!pointerOwned) {
             pointerOwned = true;
-            g_pSeatManager->setPointerFocus(nullptr, {}); // the app under the strip gets its leave
-            Pointer::Cursor::overrideController->setOverride("left_ptr", Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
-        } else if (!g_pSeatManager->m_state.pointerFocus.expired())
-            g_pSeatManager->setPointerFocus(nullptr, {}); // a native re-send (a map, a group add) entered the app beneath
+            Seat::mgr()->setPointerFocus(nullptr, {}); // the app under the strip gets its leave
+            Pointer::Cursor::overrideController()->setOverride("left_ptr", Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+        } else if (!Seat::mgr()->state().pointerFocus.expired())
+            Seat::mgr()->setPointerFocus(nullptr, {}); // a native re-send (a map, a group add) entered the app beneath
     }
 
     // the pipeline head's reset (crash class 3/7): the session is locked or a

@@ -36,7 +36,7 @@ namespace Awesome::Windows::Tile {
 
         inline void look(const PHLWINDOW& w, bool flush) {
             auto& R = *w->m_ruleApplicator;
-            g_pHyprRenderer->damageWindow(w); // the corners and the drop it had
+            Render::renderer()->damageWindow(w); // the corners and the drop it had
             if (flush) {
                 R.rounding().set(0, Desktop::Types::PRIORITY_LAYOUT);
                 R.noShadow().set(true, Desktop::Types::PRIORITY_LAYOUT);
@@ -47,7 +47,7 @@ namespace Awesome::Windows::Tile {
                 R.borderSize().unset(Desktop::Types::PRIORITY_LAYOUT);
             }
             w->presentation().refreshValues();
-            g_pHyprRenderer->damageWindow(w);
+            Render::renderer()->damageWindow(w);
         }
 
         template <typename F>

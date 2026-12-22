@@ -31,8 +31,8 @@
 
 #include <hyprland/src/desktop/view/window/WindowFullscreenPolicy.hpp>
 #include <hyprland/src/desktop/history/WindowHistoryTracker.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 
 #include <algorithm>
@@ -205,7 +205,7 @@ namespace Awesome::Windows {
                 return;
 
             const auto NOW = std::chrono::steady_clock::now();
-            const auto POS = g_pInputManager->getMouseCoordsInternal();
+            const auto POS = Input::mgr()->getMouseCoordsInternal();
             const auto W   = windowUnderCursor();
 
             // The corpse guard: a press inside the box of the window the

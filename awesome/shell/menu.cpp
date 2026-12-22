@@ -8,7 +8,7 @@
 
 #include "../windows/state.hpp"
 
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 
 namespace Awesome::Shell {
 
@@ -72,7 +72,7 @@ namespace Awesome::Shell {
         }
 
         void damagePanels() {
-            if (!g_pHyprRenderer)
+            if (!Render::renderer())
                 return;
             // the rim rides outside L.box and the drop reaches further:
             // damaging only L.box would strand both when a panel closes.
@@ -81,10 +81,10 @@ namespace Awesome::Shell {
 
             static std::vector<CBox> last; // the previous panels: a close/resize must damage them too
             for (auto B : last)
-                g_pHyprRenderer->damageBox(B.expand(MARGIN));
+                Render::renderer()->damageBox(B.expand(MARGIN));
             last.clear();
             for (const auto& L : levels) {
-                g_pHyprRenderer->damageBox(CBox{L.box}.expand(MARGIN));
+                Render::renderer()->damageBox(CBox{L.box}.expand(MARGIN));
                 last.push_back(L.box);
             }
         }
@@ -94,7 +94,7 @@ namespace Awesome::Shell {
         // the cascade when settling on a sibling — delaying the close is what
         // lets a diagonal move into the cascade survive.
 
-        static SP<CEventLoopTimer> intent;
+        static SP<EventLoop::CEventLoopTimer> intent;
         static bool                intentArmed = false;
         static size_t              intentLevel = 0;
         static int                 intentIdx   = -1; // >= 0: open that row's cascade; -1: close deeper levels
@@ -126,15 +126,15 @@ namespace Awesome::Shell {
             intentIdx   = idx;
             intentArmed = true;
             if (!intent) {
-                intent = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { applyIntent(); }, nullptr);
-                g_pEventLoopManager->addTimer(intent);
+                intent = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { applyIntent(); }, nullptr);
+                EventLoop::mgr()->addTimer(intent);
             }
             intent->updateTimeout(std::chrono::milliseconds(225)); // GTK's gtk-menu-popup-delay default
         }
 
         // ---- arrow-strip autoscroll: GTK's arrows scroll while rested on ----
 
-        static SP<CEventLoopTimer> glide;
+        static SP<EventLoop::CEventLoopTimer> glide;
         static size_t              glideLevel = 0;
         static int                 glideDir   = 0; // ±1 row per tick, 0 = idle
 
@@ -174,8 +174,8 @@ namespace Awesome::Shell {
                     glideLevel = level;
                     glideDir   = DIR;
                     if (!glide) {
-                        glide = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { glideTick(); }, nullptr);
-                        g_pEventLoopManager->addTimer(glide);
+                        glide = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { glideTick(); }, nullptr);
+                        EventLoop::mgr()->addTimer(glide);
                     }
                     glide->updateTimeout(std::chrono::milliseconds(300)); // settle first, then glide
                 }
@@ -267,8 +267,8 @@ namespace Awesome::Shell {
         void exit() {
             close();
             for (auto* T : {&intent, &glide}) {
-                if (*T && g_pEventLoopManager)
-                    g_pEventLoopManager->removeTimer(*T);
+                if (*T && EventLoop::mgr())
+                    EventLoop::mgr()->removeTimer(*T);
                 T->reset();
             }
         }
@@ -473,8 +473,8 @@ namespace Awesome::Shell {
                                 NEXT.parentIdx = (int)(IT - lvl->entries.begin());
                         }
                         damageMenu();
-                        if (g_pInputManager)
-                            menuHoverAt(g_pInputManager->getMouseCoordsInternal());
+                        if (Input::mgr())
+                            menuHoverAt(Input::mgr()->getMouseCoordsInternal());
                     });
                 Tray::pollSoon(); // don't leave the layout reply waiting on a poll tick
             } catch (...) {} // dying bus: teardown is already pending

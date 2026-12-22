@@ -62,7 +62,7 @@ namespace Awesome::Shell {
             cairo_surface_destroy(SURF);
             SURF = SMALL;
         }
-        auto tex = g_pHyprRenderer->createTexture(SURF);
+        auto tex = Render::renderer()->createTexture(SURF);
         cairo_surface_destroy(SURF);
         return tex;
     }
@@ -185,7 +185,7 @@ namespace Awesome::Shell {
             cairo_surface_mark_dirty(SURF);
         }
 
-        auto tex = g_pHyprRenderer->createTexture(SURF);
+        auto tex = Render::renderer()->createTexture(SURF);
         cairo_surface_destroy(SURF);
         return tex;
     }
@@ -273,7 +273,7 @@ namespace Awesome::Shell {
     // A deferred lookup (core: iconDeferred) is not a miss: it stays out of
     // the caches, and one warm a beat later picks it up — when the budgets
     // have room again.
-    static SP<CEventLoopTimer> retry;
+    static SP<EventLoop::CEventLoopTimer> retry;
     template <class MAP>
     static SP<ITexture> remember(MAP& m, const std::string& key, SP<ITexture> tex) {
         if (!tex && Awesome::iconDeferred()) {
@@ -389,8 +389,8 @@ namespace Awesome::Shell {
     void iconsInit() {
         Awesome::refreshIconTheme();
         seenThemeGeneration = Awesome::iconThemeGeneration();
-        retry = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { barChanged(); }, nullptr);
-        g_pEventLoopManager->addTimer(retry);
+        retry = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { barChanged(); }, nullptr);
+        EventLoop::mgr()->addTimer(retry);
         // the shared .desktop index (core) grew: new entries can only fill
         // MISSES (cached nulls) — a resolved icon stays resolved; clearing
         // everything per batch would re-decode every icon while the index
@@ -406,8 +406,8 @@ namespace Awesome::Shell {
     }
 
     void iconsExit() {
-        if (retry && g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(retry);
+        if (retry && EventLoop::mgr())
+            EventLoop::mgr()->removeTimer(retry);
         retry.reset();
         appIconCache.clear();
         namedIconCache.clear();
