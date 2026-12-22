@@ -69,7 +69,7 @@ worker() { # worker N "COMMIT PLUGIN KEY"... — in order, incremental, in its o
 	# a tmp cleaner can take the .git link and leave the tree, and a copied
 	# repository brings another checkout's worktree records: rebuild it
 	{ [[ -e $wt/.git ]] && git -C "$wt" rev-parse -q --verify HEAD > /dev/null 2>&1; } ||
-		{ rm -rf "$wt" && git -C "$REPO" worktree prune && git -C "$REPO" worktree add -q --detach "$wt" HEAD; }
+		{ rm -rf "$wt" && flock "$ROOT/sweep-worktree.lock" sh -c 'git -C "$1" worktree prune && git -C "$1" worktree add -q --detach "$2" HEAD' _ "$REPO" "$wt"; }
 	: > "$out"
 	for job in "$@"; do
 		local c p k subj
