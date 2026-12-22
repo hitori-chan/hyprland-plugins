@@ -104,6 +104,10 @@ host_stop() {
 	rm -f "$HOST_DIR/pid" "$HOST_DIR/wl"
 }
 
+# a cached build no longer loads once an upgrade took a library it links
+# (libdisplay-info .so.3 -> .so.4): build it again
+_loads() { [[ -e "$1" ]] && ! ldd "$1" 2>/dev/null | grep -q 'not found'; }
+
 # The pinned aquamarine's lib dir (built on first use, cached by rev and
 # patch): the package's commit, what the Mac runs, else the fork's flake.lock
 # pin.
@@ -116,7 +120,7 @@ aq_pinned_libdir() {
 	[[ -f "${patches[0]}" ]] || { echo "host: no aquamarine package patches in $AQ_PKG" >&2; return 1; }
 	key="$(cat "${patches[@]}" | sha256sum | cut -c1-8)" || return 1
 	prefix="$HYPR_GATE_TMP/deps/aquamarine-${rev:0:12}-$key"
-	if [[ ! -e "$prefix/lib/libaquamarine.so" ]]; then
+	if ! _loads "$prefix/lib/libaquamarine.so"; then
 		# the package's source: the pin's archive
 		src="$HYPR_GATE_TMP/deps/aq-src-${rev:0:12}"
 		rm -rf "$src" "$src.build" && mkdir -p "$src" &&
@@ -154,7 +158,7 @@ htk_lua_pcdir() {
 	rev="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['nodes']['hyprtoolkit-lua']['locked']['rev'])" "${FORK_SRC:-$HOME/repo/Hyprland}/flake.lock" 2>/dev/null)"
 	[[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "host: no hyprtoolkit-lua pin in the fork's flake.lock" >&2; return 1; }
 	prefix="$HYPR_GATE_TMP/deps/hyprtoolkit-lua-${rev:0:12}"
-	if [[ ! -e "$prefix/lib/pkgconfig/hyprtoolkit-lua.pc" ]]; then
+	if [[ ! -e "$prefix/lib/pkgconfig/hyprtoolkit-lua.pc" ]] || ! _loads "$prefix/lib/libhyprtoolkit-lua.so"; then
 		src="$HYPR_GATE_TMP/deps/htkl-src-${rev:0:12}"
 		rm -rf "$src" "$src.build" && mkdir -p "$src" &&
 			curl -fsSL "${HYPR_HTKL_URL:-https://github.com/hyprwm/hyprtoolkit-lua}/archive/$rev.tar.gz" | tar -xz -C "$src" --strip-components=1 || {
