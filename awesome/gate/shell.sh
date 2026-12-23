@@ -376,8 +376,19 @@ chk "cells: they tile the strip edge to edge, none overlapping" test "$(cells_ti
 # the right slot's order: the bell, the battery (where the host has one),
 # the clock at the edge
 right_order() { awk '$1 ~ /^(bell|battery|clock)$/ { printf "%s ", $1 }' <<<"$CELLS"; }
+# a pack as the plugin finds it (shell/battery.cpp), by type and not by name
+# (BAT0, an Apple machine's macsmc-battery); a mouse's has the scope Device
+system_battery() {
+	local d t s
+	for d in /sys/class/power_supply/*/; do
+		t='' s=''
+		{ read -r t <"$d/type"; read -r s <"$d/scope"; } 2>/dev/null
+		[[ "$t" == Battery && "$s" != Device ]] && return 0
+	done
+	return 1
+}
 RIGHT_WANT="bell clock "
-compgen -G "/sys/class/power_supply/BAT*" >/dev/null && RIGHT_WANT="bell battery clock "
+system_battery && RIGHT_WANT="bell battery clock "
 chk "cells: the right slot runs bell, battery, clock" test "$(right_order)" = "$RIGHT_WANT"
 # shell:clock_format applies at once (config.props_refreshed), not at the
 # next minute; an empty format shows the default
@@ -476,7 +487,7 @@ chk "tasks: a click on the third task's icon focuses that window" until_is 3 "${
 for a in "${FC[@]}"; do close_wait "$a"; done
 set_clock ""
 until_ok 3 clock_back
-if compgen -G "/sys/class/power_supply/BAT*" >/dev/null; then
+if system_battery; then
 	BATX="$(cell_mid battery)"
 	chk "cells: the battery owns a cell" test -n "$BATX"
 	click "${BATX:-0}" 13 272
