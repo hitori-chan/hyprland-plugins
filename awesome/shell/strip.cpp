@@ -451,7 +451,7 @@ namespace Awesome::Shell {
                 return;
             for (const auto& M : State::monitorState()->monitors())
                 if (const auto B = boundingBox(M))
-                    Render::renderer()->damageBox(CBox{*B}.translate(M->logicalBox().pos()));
+                    Monitor::Damage::box(CBox{*B}.translate(M->logicalBox().pos()));
         }
         // The prompt band and the menu's panels as last laid out (a level
         // change warms before it damages), their rim and drop included —
@@ -573,7 +573,7 @@ namespace Awesome::Shell {
             M->m_reservedArea.resetType(Desktop::RESERVED_DYNAMIC_TYPE_PLUGIN);
             M->m_reservedArea.addType(Desktop::RESERVED_DYNAMIC_TYPE_PLUGIN, Vector2D{0.0, OWN}, Vector2D{0.0, 0.0});
             if (M->m_reservedArea.top() != BEFORE)
-                Render::renderer()->arrangeLayersForMonitor(M->m_id);
+                Desktop::View::arrangeLayersForMonitor(M->m_id);
         }
     }
 
@@ -584,7 +584,7 @@ namespace Awesome::Shell {
             const double BEFORE = M->m_reservedArea.top();
             M->m_reservedArea.resetType(Desktop::RESERVED_DYNAMIC_TYPE_PLUGIN);
             if (M->m_reservedArea.top() != BEFORE)
-                Render::renderer()->arrangeLayersForMonitor(M->m_id);
+                Desktop::View::arrangeLayersForMonitor(M->m_id);
         }
     }
 
@@ -594,7 +594,7 @@ namespace Awesome::Shell {
         for (const auto& M : State::monitorState()->monitors()) {
             const auto   MB = M->logicalBox();
             const double H  = barHeight(M);
-            Render::renderer()->damageBox(CBox{MB.x, MB.y, MB.w, Menubar::isOpen ? H * 2 : H});
+            Monitor::Damage::box(CBox{MB.x, MB.y, MB.w, Menubar::isOpen ? H * 2 : H});
         }
     }
 
@@ -624,7 +624,7 @@ namespace Awesome::Shell {
             Awesome::Canvas::inst().warmAll(M, &popupLayer());
             if (Render::renderer()) {
                 const auto MB = M->logicalBox();
-                Render::renderer()->damageBox(CBox{MB.x, MB.y + barHeight(M), MB.w, barHeight(M)});
+                Monitor::Damage::box(CBox{MB.x, MB.y + barHeight(M), MB.w, barHeight(M)});
             }
         });
     }

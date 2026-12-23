@@ -89,7 +89,7 @@ namespace Awesome::Shell {
 
     static void damageNote() {
         if (const auto M = noteMonitor(); M && Render::renderer())
-            Render::renderer()->damageBox(noteBoxOf(M, NOTE_MAXW).expand(Awesome::SPaint::noteReach() + 1));
+            Monitor::Damage::box(noteBoxOf(M, NOTE_MAXW).expand(Awesome::SPaint::noteReach() + 1));
     }
 
     static void hideNote() {

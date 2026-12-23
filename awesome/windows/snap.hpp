@@ -47,6 +47,7 @@
 #include <hyprland/src/layout/supplementary/DragController.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
 #include <hyprland/src/input/InputManager.hpp>
+#include <hyprland/src/output/Damage.hpp>
 
 #include <array>
 #include <cmath>
@@ -92,7 +93,7 @@ namespace Awesome::Windows::Snap {
         void damageZone() {
             if (!zoneBox())
                 return;
-            Render::renderer()->damageBox(CBox{*zoneBox()}.expand(2)); // fill + outline
+            Monitor::Damage::box(CBox{*zoneBox()}.expand(2)); // fill + outline
         }
 
         // detect_screen_edges: the cursor against the WHOLE screen box

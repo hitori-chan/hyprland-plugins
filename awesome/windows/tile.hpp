@@ -17,7 +17,7 @@
 #include <hyprland/src/desktop/state/ViewState.hpp>
 #include <hyprland/src/desktop/view/window/WindowStateTracker.hpp>
 #include <hyprland/src/event/EventBus.hpp>
-#include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/output/Damage.hpp>
 
 #include <unordered_map>
 
@@ -36,7 +36,7 @@ namespace Awesome::Windows::Tile {
 
         inline void look(const PHLWINDOW& w, bool flush) {
             auto& R = *w->m_ruleApplicator;
-            Render::renderer()->damageWindow(w); // the corners and the drop it had
+            Monitor::Damage::window(w); // the corners and the drop it had
             if (flush) {
                 R.rounding().set(0, Desktop::Types::PRIORITY_LAYOUT);
                 R.noShadow().set(true, Desktop::Types::PRIORITY_LAYOUT);
@@ -47,7 +47,7 @@ namespace Awesome::Windows::Tile {
                 R.borderSize().unset(Desktop::Types::PRIORITY_LAYOUT);
             }
             w->presentation().refreshValues();
-            Render::renderer()->damageWindow(w);
+            Monitor::Damage::window(w);
         }
 
         template <typename F>

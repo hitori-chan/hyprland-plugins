@@ -94,7 +94,7 @@ namespace Awesome::Shell {
                 if (!ws)
                     return;
                 if (super) {
-                    std::ignore = Config::Actions::moveToWorkspace(ws, true); // silent — move_to_tag never followed
+                    std::ignore = Actions::moveToWorkspace(ws, true); // silent — move_to_tag never followed
                     ws->ready();
                     return;
                 }
@@ -105,7 +105,7 @@ namespace Awesome::Shell {
                 if (ws->m_monitor.lock() != MON || MON->m_activeWorkspace == ws)
                     return;
                 if (Desktop::focusState() && Desktop::focusState()->monitor() == MON)
-                    std::ignore = Config::Actions::changeWorkspace(ws);
+                    std::ignore = Actions::changeWorkspace(ws);
                 else
                     MON->changeWorkspace(ws,
                                          sc<Monitor::eWorkspaceChangeProps>(Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE |
@@ -148,7 +148,7 @@ namespace Awesome::Shell {
                 if (!ws || ws->m_monitor.lock() != mon || mon->m_activeWorkspace == ws)
                     return;
                 if (Desktop::focusState() && Desktop::focusState()->monitor() == mon)
-                    std::ignore = Config::Actions::changeWorkspace(ws);
+                    std::ignore = Actions::changeWorkspace(ws);
                 else
                     mon->changeWorkspace(ws, sc<Monitor::eWorkspaceChangeProps>(Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE | Monitor::WORKSPACE_CHANGE_NO_FOCUS));
                 ws->ready();

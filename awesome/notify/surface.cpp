@@ -143,9 +143,9 @@ namespace Awesome::Notify {
         const auto CUR = contentBox();
         const CBox NEW = CUR.w > 0 ? CBox{CUR}.expand(damageMargin(M)) : CBox{};
         if (lastBox.w > 0)
-            Render::renderer()->damageBox(lastBox); // stored already expanded
+            Monitor::Damage::box(lastBox); // stored already expanded
         if (NEW.w > 0)
-            Render::renderer()->damageBox(NEW);
+            Monitor::Damage::box(NEW);
         lastBox = NEW;
     }
 
@@ -161,7 +161,7 @@ namespace Awesome::Notify {
             const auto   TOUCH  = [](const SCard& C, const SHover& H) { return C.id == H.id && C.kind == H.kind && C.group == H.group; };
             for (const auto& C : cards)
                 if (TOUCH(C, hovered) || TOUCH(C, h))
-                    Render::renderer()->damageBox(CBox{C.box}.expand(MARGIN + CHIP_DROP + CHIP_SINK));
+                    Monitor::Damage::box(CBox{C.box}.expand(MARGIN + CHIP_DROP + CHIP_SINK));
         }
         hovered = h;
         refreshBannerHold(); // reading a banner stops its clock
@@ -245,7 +245,7 @@ namespace Awesome::Notify {
             // isn't latched.
             if (const auto MON = cardsMon.lock(); MON && Render::renderer() && (MON->m_directScanoutIsActive || !MON->m_solitaryClient.expired()))
                 if (anythingToDraw())
-                    Render::renderer()->damageMonitor(MON);
+                    Monitor::Damage::monitor(MON);
         });
     }
 
@@ -339,7 +339,7 @@ namespace Awesome::Notify {
             std::nullopt,
             [](SP<EventLoop::CEventLoopTimer>, void*) {
                 if (lastBox.w > 0 && Render::renderer())
-                    Render::renderer()->damageBox(lastBox);
+                    Monitor::Damage::box(lastBox);
                 if (centerVisible())
                     refreshPointerOwnership(); // the rows the page moved under a still pointer
                 armMotionTick();
@@ -356,7 +356,7 @@ namespace Awesome::Notify {
         Bands::changedHook() = nullptr;
         pendingWarm.reset();
         if (lastBox.w > 0 && Render::renderer())
-            Render::renderer()->damageBox(lastBox);
+            Monitor::Damage::box(lastBox);
         lastBox = {};
         for (auto* T : {&ageTick, &motionTick}) {
             if (*T && EventLoop::mgr())

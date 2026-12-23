@@ -21,6 +21,7 @@
 #include <hyprland/src/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
+#include <hyprland/src/output/Damage.hpp>
 
 #include <functional>
 #include <unordered_map>
@@ -213,7 +214,7 @@ namespace Awesome::Windows::Tasklist {
         // so its box flickers back under the cursor's motion damage. Force
         // the vacated area to repaint once here.
         if (Render::renderer())
-            Render::renderer()->damageWindow(w, true);
+            Monitor::Damage::window(w, true);
         if (WASFOCUSED)
             focusNextAfterMinimize(w, WS);
         minStack().push_back({PHLWINDOWREF{w}, w.get(), TILED, FS, w->m_monitor});
@@ -302,7 +303,7 @@ namespace Awesome::Windows::Tasklist {
             // no raise to damage it: a floating window's box repaints here
             // (minimize's reason, reversed)
             if (Render::renderer())
-                Render::renderer()->damageWindow(w, true);
+                Monitor::Damage::window(w, true);
         } else
             raiseAndFocus(w);
         // re-enter the fullscreen/maximize the window held when minimized,
@@ -411,7 +412,7 @@ namespace Awesome::Windows::Tasklist {
                 if (M.tiled && Layout::mgr() && W->m_workspace)
                     Layout::mgr()->newTarget(W->layoutTarget(), W->m_workspace->space());
                 if (Render::renderer())
-                    Render::renderer()->damageWindow(W, true);
+                    Monitor::Damage::window(W, true);
             }
         }
         winOrder().clear();

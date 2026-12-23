@@ -23,6 +23,7 @@
 #include <hyprland/src/helpers/time/Time.hpp>
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/output/Damage.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
@@ -228,11 +229,11 @@ namespace VClick::Cursor {
         if (!Render::renderer())
             return;
         if (!g.drawn.empty())
-            Render::renderer()->damageBox(g.drawn.copy().expand(2));
+            Monitor::Damage::box(g.drawn.copy().expand(2));
         const auto BOX = box();
         g.drawn        = BOX ? *BOX : CBox{};
         if (BOX)
-            Render::renderer()->damageBox(BOX->copy().expand(2));
+            Monitor::Damage::box(BOX->copy().expand(2));
     }
 
     static float alpha() {

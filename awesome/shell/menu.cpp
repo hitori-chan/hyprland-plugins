@@ -81,10 +81,10 @@ namespace Awesome::Shell {
 
             static std::vector<CBox> last; // the previous panels: a close/resize must damage them too
             for (auto B : last)
-                Render::renderer()->damageBox(B.expand(MARGIN));
+                Monitor::Damage::box(B.expand(MARGIN));
             last.clear();
             for (const auto& L : levels) {
-                Render::renderer()->damageBox(CBox{L.box}.expand(MARGIN));
+                Monitor::Damage::box(CBox{L.box}.expand(MARGIN));
                 last.push_back(L.box);
             }
         }
@@ -566,7 +566,7 @@ namespace Awesome::Shell {
             if (!w || !w->mapped())
                 return;
             if (w->m_workspace && !w->m_workspace->visible())
-                std::ignore = Config::Actions::changeWorkspace(w->m_workspace);
+                std::ignore = Actions::changeWorkspace(w->m_workspace);
             // a minimized target must be un-minimized, not focused while
             // hidden — restore() unhides, re-tiles, raises, focuses and
             // re-enters any fullscreen it held

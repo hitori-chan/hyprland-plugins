@@ -368,9 +368,9 @@ namespace Awesome::Shell {
             return;
         if (Render::renderer()) {
             if (barHover.widget)
-                Render::renderer()->damageBox(CBox{barHover.box}.expand(1));
+                Monitor::Damage::box(CBox{barHover.box}.expand(1));
             if (h.widget)
-                Render::renderer()->damageBox(CBox{h.box}.expand(1));
+                Monitor::Damage::box(CBox{h.box}.expand(1));
         }
         barHover = h;
         Battery::hover(h); // its note waits on a rest
@@ -400,8 +400,8 @@ namespace Awesome::Shell {
             setBarHover({});
         else if (IT->box != barHover.box) {
             if (Render::renderer()) {
-                Render::renderer()->damageBox(CBox{barHover.box}.expand(1));
-                Render::renderer()->damageBox(CBox{IT->box}.expand(1));
+                Monitor::Damage::box(CBox{barHover.box}.expand(1));
+                Monitor::Damage::box(CBox{IT->box}.expand(1));
             }
             barHover.box = IT->box;
         }

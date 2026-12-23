@@ -36,6 +36,7 @@
 #include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/seat/SeatManager.hpp>
 #include <hyprland/src/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/output/Damage.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
