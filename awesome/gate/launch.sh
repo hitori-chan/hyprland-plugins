@@ -88,10 +88,13 @@ echo "launch: $BIN -c $CFG (host $HOST_WL, private session + system bus)"
 # status as $HARNESS/nested.exit.<pid> (harness.sh: nested_exit_check).
 # HYPRLAND_NO_RT: a user allowed realtime (the `realtime` group) would put
 # every nested on SCHED_RR at the live compositor's priority.
+# SEATD_SOCK names no socket: Hyprland tries DRM before its Wayland parent, and
+# where seatd runs and no session holds the seat it would get the panel, the
+# keyboard and the touchpad.
 (
 	ulimit -c unlimited 2>/dev/null
 	exec setsid env -u DISPLAY -u WAYLAND_SOCKET -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_SESSION_ID -u SWAYSOCK \
-		HYPRLAND_NO_RT=1 LIBSEAT_BACKEND=seatd LD_LIBRARY_PATH="$AQ_LIB${HTKL:+:${HTKL%/pkgconfig}}" DBUS_SYSTEM_BUS_ADDRESS="$SYSBUS_ADDR" \
+		HYPRLAND_NO_RT=1 LIBSEAT_BACKEND=seatd SEATD_SOCK="$HOST_DIR/no-seat" LD_LIBRARY_PATH="$AQ_LIB${HTKL:+:${HTKL%/pkgconfig}}" DBUS_SYSTEM_BUS_ADDRESS="$SYSBUS_ADDR" \
 		AW_BACKLIGHT_DIR="$SYSBUS_BACKLIGHT" WAYLAND_DISPLAY="$NESTED_WL" AW_GATE_NESTED=1 \
 		dbus-run-session -- env WAYLAND_DISPLAY="$HOST_WL" \
 		sh -c '"$0" -c "$1" & p=$!; wait "$p"; echo "$?" >"$2/nested.exit.$p"' "$BIN" "$CFG" "$HARNESS_DIR"
