@@ -46,6 +46,10 @@ launch. Clients: two traced GTK3 windows (`devtools/gtkgrid.py`), A the
 target with a custom cursor, B covering A's lower right;
 `devtools/vptr` and `devtools/vkbd` are the user's mouse and keyboard.
 
+Hyprland's function hooks exist on x86-64 alone. Elsewhere the run lists
+its failures, says `NOT COUNTED: no hooks on aarch64` and passes, unless
+the nested died.
+
 Each section is judged on the exact protocol events:
 
 - **performance**: clicks land on what A's capture draws, under B and in
