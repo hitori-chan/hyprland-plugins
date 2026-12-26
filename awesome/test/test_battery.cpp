@@ -105,6 +105,8 @@ bool test_battery() {
     ok &= AW_CHECK(noteText({.level = 34, .powerSave = true, .minutes = 125}) == "34% · Power Saver · 2:05 left");
     ok &= AW_CHECK(noteText({.level = 78, .defender = true, .power = ePower::HOLDING, .limit = 80}) == "Held at 80% to spare the battery");
     ok &= AW_CHECK(noteText({.level = 78, .defender = true}) == "Held at 78% to spare the battery");
+    // the pill shows power save over the hold: the note names it too
+    ok &= AW_CHECK(noteText({.level = 80, .powerSave = true, .defender = true, .limit = 80}) == "Held at 80% to spare the battery · Power Saver");
     ok &= AW_CHECK(noteText({.level = 50, .unknown = true, .minutes = 10}) == "Battery status unknown");
     ok &= AW_CHECK(noteText({.level = -1}) == "Battery status unknown");
     ok &= AW_CHECK(durationText(0) == "0:00" && durationText(605) == "10:05" && durationText(1000000) == "99:59");

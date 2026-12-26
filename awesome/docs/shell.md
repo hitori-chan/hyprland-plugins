@@ -128,6 +128,7 @@ lock, a real fullscreen window or an open menu removes it:
 | charging | 63% · Charging · full at 22:40 |
 | charged | 100% · Charged |
 | held at the charge limit | Held at 80% to spare the battery |
+| held, in power save | Held at 80% to spare the battery · Power Saver |
 | plugged, not charging | 92% · Not charging |
 | unknown | Battery status unknown |
 

@@ -106,13 +106,14 @@ namespace Awesome::Shell::Battery {
         return (M / 60 < 10 ? "0" : "") + std::to_string(M / 60) + (M % 60 < 10 ? ":0" : ":") + std::to_string(M % 60);
     }
 
-    // the ladder's order: unknown, then the charge limit's hold (its level is
-    // the limit, said once), then the level with power save and the power
+    // unknown, then the charge limit's hold (its level is the limit, said
+    // once), then the level and the power; power save, which the pill shows
+    // over the hold, is named with either
     inline std::string noteText(const SNote& n) {
         if (n.unknown || n.level < 0)
             return "Battery status unknown";
         if (n.defender)
-            return "Held at " + std::to_string(n.limit >= 0 ? n.limit : n.level) + "% to spare the battery";
+            return "Held at " + std::to_string(n.limit >= 0 ? n.limit : n.level) + "% to spare the battery" + (n.powerSave ? " · Power Saver" : "");
         std::string out = std::to_string(n.level) + "%";
         if (n.powerSave)
             out += " · Power Saver";
