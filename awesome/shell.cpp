@@ -73,7 +73,7 @@ namespace Awesome::Shell {
             // a hidden workspace's titles render nowhere; workspace.active re-warms the switch
             if (w && w->m_workspace && !w->m_workspace->visible())
                 return;
-            titleChanged();
+            titleChanged(w && w->m_workspace ? w->m_workspace->m_monitor.lock() : nullptr);
         });
         supervisor().listen(EV.window.urgent, [](PHLWINDOW) { barChanged(); });
         // the tasklist's ⌃ and ✈ markers; one coalesced event after the layout settled

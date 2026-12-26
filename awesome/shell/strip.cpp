@@ -504,25 +504,33 @@ namespace Awesome::Shell {
 
     // A title is the one bar input a client drives at will: a terminal or a
     // player can retitle every frame or faster. Titles warm the strip
-    // alone, at most once per TITLE_GAP: the first at once, a burst's last
-    // one gap after.
-    static constexpr auto                 TITLE_GAP = std::chrono::milliseconds(16);
-    static SP<EventLoop::CEventLoopTimer>            titleTimer;
-    static bool                           titleArmed = false;
+    // alone, on the monitors whose bars show them, at most once per
+    // TITLE_GAP: the first at once, a burst's last one gap after.
+    static constexpr auto                        TITLE_GAP = std::chrono::milliseconds(16);
+    static SP<EventLoop::CEventLoopTimer>        titleTimer;
+    static bool                                  titleArmed = false;
     static std::chrono::steady_clock::time_point lastTitleWarm;
+    static std::vector<PHLMONITORREF>            titleMons; // a burst's bars, one entry a monitor
+    static void                                  damageBar(const PHLMONITOR& M);
 
-    static void                           titleWarm() {
+    static void titleWarm() {
         titleArmed    = false;
         lastTitleWarm = std::chrono::steady_clock::now();
-        Awesome::Canvas::inst().warmAll(nullptr, &stripLayer());
-        damageBars();
+        for (const auto& MR : titleMons)
+            if (const auto M = MR.lock()) {
+                Awesome::Canvas::inst().warmAll(M, &stripLayer());
+                damageBar(M);
+            }
+        titleMons.clear();
     }
 
-    void titleChanged() {
-        if (!titleTimer) {
+    void titleChanged(const PHLMONITOR& mon) {
+        if (!titleTimer || !mon) {
             barChanged();
             return;
         }
+        if (std::ranges::none_of(titleMons, [&](const PHLMONITORREF& R) { return R.lock() == mon; }))
+            titleMons.emplace_back(mon);
         if (titleArmed)
             return;
         titleArmed       = true;
@@ -543,6 +551,7 @@ namespace Awesome::Shell {
             EventLoop::mgr()->removeTimer(titleTimer);
         titleTimer.reset();
         titleArmed = false;
+        titleMons.clear();
         stripLayer().exit();
     }
 
@@ -588,14 +597,17 @@ namespace Awesome::Shell {
         }
     }
 
-    void damageBars() {
+    static void damageBar(const PHLMONITOR& M) {
         if (!Render::renderer())
             return;
-        for (const auto& M : State::monitorState()->monitors()) {
-            const auto   MB = M->logicalBox();
-            const double H  = barHeight(M);
-            Monitor::Damage::box(CBox{MB.x, MB.y, MB.w, Menubar::isOpen ? H * 2 : H});
-        }
+        const auto   MB = M->logicalBox();
+        const double H  = barHeight(M);
+        Monitor::Damage::box(CBox{MB.x, MB.y, MB.w, Menubar::isOpen ? H * 2 : H});
+    }
+
+    void damageBars() {
+        for (const auto& M : State::monitorState()->monitors())
+            damageBar(M);
     }
 
     // Coalesced: one warm + damage per event-loop turn, however many bar

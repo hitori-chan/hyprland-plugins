@@ -111,7 +111,7 @@ namespace Awesome::Shell {
     bool        overFullscreenOn(const PHLMONITOR& mon);
     void        damageBars(); // covers the menubar's prompt strip while it's open
     void        barChanged(); // warm + damage: the bar's content changed, event loop only
-    void        titleChanged(); // a visible title: the strip alone, rate-limited
+    void        titleChanged(const PHLMONITOR& mon); // a visible title: that monitor's strip alone, rate-limited
 
     // Is this window a task of WS? By workspace ID, NEVER by pointer: while a
     // window closes, the monitor's active workspace and the windows' can
