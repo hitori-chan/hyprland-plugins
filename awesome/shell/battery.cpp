@@ -63,7 +63,8 @@ namespace Awesome::Shell {
     }
 
     // the note (below): its state up here with the rest
-    static SP<EventLoop::CEventLoopTimer> noteTimer;
+    static void                showNote();
+    static CLoopTimer          noteTimer{showNote};
     static bool                noteShown = false;
     static bool                noteDrawn = false; // the last warm laid it out
     static MONITORID           noteMon   = MONITOR_INVALID;
@@ -93,11 +94,18 @@ namespace Awesome::Shell {
     }
 
     static void hideNote() {
-        if (noteTimer)
-            noteTimer->updateTimeout(std::nullopt);
+        noteTimer.disarm();
         if (noteShown)
             damageNote();
         noteShown = false;
+    }
+
+    static void showNote() {
+        if (Awesome::compositorShuttingDown() || Awesome::sessionLocked() || noteMon == MONITOR_INVALID)
+            return;
+        noteShown = true;
+        warmPopups(); // the popup layer draws the note
+        damageNote();
     }
 
     // Power Profiles Daemon is the Linux-wide explicit power-save state. It
@@ -543,19 +551,7 @@ namespace Awesome::Shell {
             if (!hasBattery() || !Core::compositor())
                 return;
             initPowerProfiles();
-            if (EventLoop::mgr()) {
-                noteTimer = makeShared<EventLoop::CEventLoopTimer>(
-                    std::nullopt,
-                    [](SP<EventLoop::CEventLoopTimer>, void*) {
-                        if (Awesome::compositorShuttingDown() || Awesome::sessionLocked() || noteMon == MONITOR_INVALID)
-                            return;
-                        noteShown = true;
-                        warmPopups(); // the popup layer draws the note
-                        damageNote();
-                    },
-                    nullptr);
-                EventLoop::mgr()->addTimer(noteTimer);
-            }
+            noteTimer.start();
             g_udev = udev_new();
             if (!g_udev)
                 return;
@@ -580,9 +576,7 @@ namespace Awesome::Shell {
             ++sampleGeneration; // a helper's late result is dropped
             sampling = resampleQueued = false;
             packSample.clear();
-            if (noteTimer && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(noteTimer);
-            noteTimer.reset();
+            noteTimer.stop();
             noteShown = noteDrawn = false;
             noteMon   = MONITOR_INVALID;
             noteLine.clear();
@@ -624,8 +618,8 @@ namespace Awesome::Shell {
                 return; // still resting on it (a move inside the cell)
             hideNote();
             noteMon = ON ? h.mon : MONITOR_INVALID;
-            if (ON && noteTimer)
-                noteTimer->updateTimeout(NOTE_DELAY);
+            if (ON)
+                noteTimer.arm(NOTE_DELAY);
         }
 
         bool noteWanted(const PHLMONITOR& mon) {

@@ -20,7 +20,6 @@
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
 
 #include <poll.h>
@@ -61,8 +60,7 @@ namespace Awesome {
                 m_conn = system         ? sdbus::createSystemBusConnection() :
                     serviceName != nullptr ? sdbus::createSessionBusConnection(sdbus::ServiceName{serviceName}) :
                                              sdbus::createSessionBusConnection();
-                m_poll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [this](SP<EventLoop::CEventLoopTimer>, void*) { sync(); }, nullptr);
-                EventLoop::mgr()->addTimer(m_poll);
+                m_poll.start();
                 const auto PD = m_conn->getEventLoopPollData();
                 m_src         = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, PD.fd, WL_EVENT_READABLE, fdReady, this);
                 m_evtSrc      = wl_event_loop_add_fd(Core::compositor()->m_wlEventLoop, PD.eventFd, WL_EVENT_READABLE, fdReady, this);
@@ -77,8 +75,7 @@ namespace Awesome {
         // sd-bus dispatch is not re-entrant: never drain from a send site or
         // a method handler, park a near tick on the timer instead
         void pollSoon() {
-            if (m_poll)
-                m_poll->updateTimeout(std::chrono::milliseconds(2));
+            m_poll.arm(std::chrono::milliseconds(2));
         }
 
         // Queue message construction/sending that originates in a render or
@@ -120,7 +117,7 @@ namespace Awesome {
                         wl_event_source_fd_update(m_src, 0);
                     if (m_evtSrc)
                         wl_event_source_fd_update(m_evtSrc, 0);
-                    m_poll->updateTimeout(std::chrono::milliseconds(2));
+                    m_poll.arm(std::chrono::milliseconds(2));
                     return;
                 }
                 const auto PD = m_conn->getEventLoopPollData();
@@ -130,9 +127,9 @@ namespace Awesome {
                     wl_event_source_fd_update(m_evtSrc, WL_EVENT_READABLE);
                 const auto REL = PD.getRelativeTimeout();
                 if (REL == std::chrono::microseconds::max())
-                    m_poll->updateTimeout(std::nullopt);
+                    m_poll.disarm();
                 else
-                    m_poll->updateTimeout(std::max(std::chrono::duration_cast<std::chrono::milliseconds>(REL), std::chrono::milliseconds(1)));
+                    m_poll.arm(std::max(std::chrono::duration_cast<std::chrono::milliseconds>(REL), std::chrono::milliseconds(1)));
             } catch (const std::exception& E) {
                 if (m_conn && EventLoop::mgr() && !m_pendingDrop.armed()) {
                     try {
@@ -158,8 +155,7 @@ namespace Awesome {
             if (m_evtSrc)
                 wl_event_source_remove(m_evtSrc);
             m_src = m_evtSrc = nullptr;
-            if (m_poll)
-                m_poll->updateTimeout(std::nullopt);
+            m_poll.disarm();
             if (dropOwned)
                 dropOwned();
             // dropOwned() may close a menu or send a final signal. Those
@@ -174,9 +170,7 @@ namespace Awesome {
         void close() {
             m_pendingDrop.reset();
             teardown();
-            if (m_poll && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(m_poll);
-            m_poll.reset();
+            m_poll.stop();
         }
 
         sdbus::IConnection* conn() {
@@ -215,7 +209,7 @@ namespace Awesome {
 
         static constexpr size_t            MAX_POSTS = 256;
         std::unique_ptr<sdbus::IConnection> m_conn;
-        SP<EventLoop::CEventLoopTimer>                 m_poll;
+        CLoopTimer                          m_poll{[this]() { sync(); }};
         wl_event_source*                    m_src    = nullptr;
         wl_event_source*                    m_evtSrc = nullptr;
         CHop                                m_pendingDrop;

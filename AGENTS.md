@@ -168,9 +168,10 @@ Numbered because source comments cite them; never renumber, append.
 ## Code conventions
 
 - Extend the `core/` helper that owns a concern instead of recreating it
-  (spawning: `core/proc.hpp` + `Jobs`; deferral: `CHop`; drawing: the
-  canvas; persistence: `StateStore`; pixel work off the compositor
-  thread: `CRasterWorker`; time-of-day deadlines: `CWallTimer`).
+  (spawning: `core/proc.hpp` + `Jobs`; deferral: `CHop`; timers:
+  `CLoopTimer`; drawing: the canvas; persistence: `StateStore`; pixel
+  work off the compositor thread: `CRasterWorker`; time-of-day
+  deadlines: `CWallTimer`).
 - Module symbols live in their namespace (`Awesome::Shell`, `::Windows`,
   `::Notify`, `::System`), platform symbols in `Awesome`; the global
   `PHANDLE` is a documented ABI exception. Namespaces are PascalCase with

@@ -11,19 +11,28 @@
 // Multiple hops coexist (the warm, a focus toggle, a store flush): each
 // owns its doLater lock, and re-arming ONE cancels only that one — the
 // press accumulators in the modules rely on exactly that.
+//
+// The plugin's event-loop timers (CLoopTimer) ride the same registry and
+// teardown: none outlives PLUGIN_EXIT, whatever a module forgot.
 #pragma once
 
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace Awesome {
 
     inline std::vector<class CHop*>& hopRegistry() {
         static std::vector<CHop*> R;
+        return R;
+    }
+    inline std::vector<class CLoopTimer*>& loopTimerRegistry() {
+        static std::vector<CLoopTimer*> R;
         return R;
     }
     inline bool& tearingDown() {
@@ -63,6 +72,60 @@ namespace Awesome {
 
       private:
         UP<EventLoop::SEventLoopDoLaterLock> m_lock;
+    };
+
+    // One event-loop timer: start() puts it on the loop, arm(delay)
+    // (re)schedules its callback (nullopt cancels, as disarm() does), both
+    // no-ops until started, and stop() takes it off. Once the teardown
+    // began, start() is a no-op.
+    class CLoopTimer {
+      public:
+        explicit CLoopTimer(std::function<void()> fn) : m_fn(std::move(fn)) {
+            loopTimerRegistry().push_back(this);
+        }
+        ~CLoopTimer() {
+            stop();
+            std::erase(loopTimerRegistry(), this);
+        }
+        CLoopTimer(const CLoopTimer&)            = delete;
+        CLoopTimer& operator=(const CLoopTimer&) = delete;
+
+        void        start() {
+            if (m_timer || tearingDown() || !EventLoop::mgr())
+                return;
+            // the timer's dispatch is libwayland's C: nothing may unwind into it
+            m_timer = makeShared<EventLoop::CEventLoopTimer>(
+                std::nullopt,
+                [this](SP<EventLoop::CEventLoopTimer>, void*) {
+                    try {
+                        m_fn();
+                    } catch (...) {}
+                },
+                nullptr);
+            EventLoop::mgr()->addTimer(m_timer);
+        }
+        void stop() {
+            if (m_timer && EventLoop::mgr())
+                EventLoop::mgr()->removeTimer(m_timer);
+            m_timer.reset();
+        }
+        bool live() const {
+            return !!m_timer;
+        }
+        void arm(std::optional<Time::steady_dur> in) {
+            if (m_timer)
+                m_timer->updateTimeout(in);
+        }
+        void disarm() {
+            arm(std::nullopt);
+        }
+        bool armed() const {
+            return m_timer && m_timer->armed();
+        }
+
+      private:
+        std::function<void()>          m_fn;
+        SP<EventLoop::CEventLoopTimer> m_timer;
     };
 
     // A bounded queue drained once per event-loop turn: producers push from
@@ -109,12 +172,14 @@ namespace Awesome {
         Drain          m_drain;
     };
 
-    // the .so-wide teardown, in the only safe order: hops after the
-    // listeners that armed them. Called once from PLUGIN_EXIT.
+    // the .so-wide teardown, in the only safe order: hops and timers after
+    // the listeners that armed them. Called once from PLUGIN_EXIT.
     inline void resetHops() {
         tearingDown() = true;
         for (auto* H : hopRegistry())
             H->reset();
+        for (auto* T : loopTimerRegistry())
+            T->stop();
     }
     inline void beginSession() {
         tearingDown() = false;

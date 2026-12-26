@@ -48,8 +48,10 @@ namespace Awesome::Notify {
     }
 
     static CBox                lastBox; // last damaged layout, global logical (already expanded)
-    static SP<EventLoop::CEventLoopTimer> ageTick; // 30s: re-buckets the age lines
-    static SP<EventLoop::CEventLoopTimer> motionTick; // ~16ms while something animates
+    static void                ageTicked();
+    static void                motionTicked();
+    static Awesome::CLoopTimer ageTick{ageTicked};       // 30s: re-buckets the age lines
+    static Awesome::CLoopTimer motionTick{motionTicked}; // ~16ms while something animates
     static Awesome::CHop      pendingWarm;
 
     static PHLMONITOR focusedMon() {
@@ -168,22 +170,22 @@ namespace Awesome::Notify {
     }
 
     static void armAgeTick() {
-        if (!ageTick)
+        if (!ageTick.live())
             return;
         // ages only matter where they SHOW — an all-resident model with the
         // center closed must tick nothing
-        ageTick->updateTimeout(anythingToDraw() ? std::optional{std::chrono::seconds(30)} : std::nullopt);
+        ageTick.arm(anythingToDraw() ? std::optional{std::chrono::seconds(30)} : std::nullopt);
     }
 
     static void armMotionTick() {
-        if (!motionTick)
+        if (!motionTick.live())
             return;
         const bool WANT = animationsOn() && (centerAnimating() || (!centerVisible() && popupsAnimating()));
         // twice a refresh: every frame of the monitor finds damage waiting,
         // whatever the timer's phase against its vblank
         const auto   M  = cardsMon.lock();
         const double HZ = M && M->m_refreshRate > 1.f ? M->m_refreshRate : 60.0;
-        motionTick->updateTimeout(WANT ? std::optional{std::chrono::duration_cast<Time::steady_dur>(std::chrono::duration<double>(0.5 / HZ))} : std::nullopt);
+        motionTick.arm(WANT ? std::optional{std::chrono::duration_cast<Time::steady_dur>(std::chrono::duration<double>(0.5 / HZ))} : std::nullopt);
     }
 
     void notifMoved() {
@@ -326,26 +328,22 @@ namespace Awesome::Notify {
         }
     };
 
+    static void ageTicked() {
+        notifChanged(); // age buckets re-key their own textures
+        armAgeTick();
+    }
+
+    static void motionTicked() {
+        if (lastBox.w > 0 && Render::renderer())
+            Monitor::Damage::box(lastBox);
+        if (centerVisible())
+            refreshPointerOwnership(); // the rows the page moved under a still pointer
+        armMotionTick();
+    }
+
     void surfaceInit() {
-        ageTick = makeShared<EventLoop::CEventLoopTimer>(
-            std::nullopt,
-            [](SP<EventLoop::CEventLoopTimer>, void*) {
-                notifChanged(); // age buckets re-key their own textures
-                armAgeTick();
-            },
-            nullptr);
-        EventLoop::mgr()->addTimer(ageTick);
-        motionTick = makeShared<EventLoop::CEventLoopTimer>(
-            std::nullopt,
-            [](SP<EventLoop::CEventLoopTimer>, void*) {
-                if (lastBox.w > 0 && Render::renderer())
-                    Monitor::Damage::box(lastBox);
-                if (centerVisible())
-                    refreshPointerOwnership(); // the rows the page moved under a still pointer
-                armMotionTick();
-            },
-            nullptr);
-        EventLoop::mgr()->addTimer(motionTick);
+        ageTick.start();
+        motionTick.start();
         // the launcher's strip opened or shut: the cards restack under it
         Bands::changedHook() = []() { notifChanged(); };
 
@@ -358,11 +356,8 @@ namespace Awesome::Notify {
         if (lastBox.w > 0 && Render::renderer())
             Monitor::Damage::box(lastBox);
         lastBox = {};
-        for (auto* T : {&ageTick, &motionTick}) {
-            if (*T && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(*T);
-            T->reset();
-        }
+        ageTick.stop();
+        motionTick.stop();
         cards.clear();
         cardsMon.reset();
         layoutMon.reset();

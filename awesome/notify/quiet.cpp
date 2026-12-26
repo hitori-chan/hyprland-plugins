@@ -24,7 +24,8 @@ namespace Awesome::Notify::Quiet {
     // waiting and copies none: while one is held, a poll rechecks.
     static bool                shared = false, settled = false;
     static eWhy                shown  = eWhy::NONE; // what the open center's status line last said
-    static SP<EventLoop::CEventLoopTimer> sharePoll;
+    static void                poll();
+    static CLoopTimer          sharePoll{poll};
     constexpr auto             POLL = std::chrono::seconds(1);
 
     bool on(eOption o) {
@@ -84,18 +85,13 @@ namespace Awesome::Notify::Quiet {
         return shared;
     }
 
-    static void poll();
     static void armPoll(bool arm) {
         if (!arm) {
-            if (sharePoll)
-                sharePoll->updateTimeout(std::nullopt);
+            sharePoll.disarm();
             return;
         }
-        if (!sharePoll) {
-            sharePoll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { poll(); }, nullptr);
-            EventLoop::mgr()->addTimer(sharePoll);
-        }
-        sharePoll->updateTimeout(POLL);
+        sharePoll.start();
+        sharePoll.arm(POLL);
     }
 
     void refresh() {
@@ -134,9 +130,7 @@ namespace Awesome::Notify::Quiet {
     }
 
     void exit() {
-        if (sharePoll && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(sharePoll);
-        sharePoll.reset();
+        sharePoll.stop();
         shared = settled = false;
         shown            = eWhy::NONE;
     }

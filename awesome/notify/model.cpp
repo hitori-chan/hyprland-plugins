@@ -53,8 +53,12 @@ namespace Awesome::Notify {
     }
 
     namespace Model {
-        static SP<EventLoop::CEventLoopTimer> expiry;
-        static SP<EventLoop::CEventLoopTimer> clearWindow; // Clear All's undo window
+        static void                expire();
+        static CLoopTimer          expiry{expire};
+        static CLoopTimer          clearWindow{[]() { // Clear All's undo window
+            if (!Awesome::compositorShuttingDown())
+                commitClear();
+        }};
         static uint32_t            nextId     = 1;
         static bool                suspended  = false; // DND: the remembered option, as last applied
         static CWallTimer          dndEnd;             // a timed DND's end, through a suspend too
@@ -179,7 +183,7 @@ namespace Awesome::Notify {
         }
 
         void rearmExpiry() {
-            if (!expiry)
+            if (!expiry.live())
                 return;
             const auto NOW  = Time::steadyNow();
             int64_t    next = -1;
@@ -195,10 +199,7 @@ namespace Awesome::Notify {
                     continue;
                 CONSIDER(N->deadline);
             }
-            if (next < 0)
-                expiry->updateTimeout(std::nullopt);
-            else
-                expiry->updateTimeout(std::chrono::milliseconds(std::max<int64_t>(next, 1)));
+            expiry.arm(next < 0 ? std::nullopt : std::optional{std::chrono::milliseconds(next)});
         }
 
         // A banner must not expire out from under the pointer reading it. The
@@ -434,14 +435,12 @@ namespace Awesome::Notify {
                     hid = N->cleared = true;
             if (!hid)
                 return;
-            if (clearWindow)
-                clearWindow->updateTimeout(UNDO_WINDOW);
+            clearWindow.arm(UNDO_WINDOW);
             notifChanged();
         }
 
         void undoClear() {
-            if (clearWindow)
-                clearWindow->updateTimeout(std::nullopt);
+            clearWindow.disarm();
             bool back = false;
             for (const auto& N : notifs)
                 if (N->cleared) {
@@ -453,8 +452,7 @@ namespace Awesome::Notify {
         }
 
         void commitClear() {
-            if (clearWindow)
-                clearWindow->updateTimeout(std::nullopt);
+            clearWindow.disarm();
             closeWhere([](const auto& N) { return N->cleared; }, R_DISMISSED);
         }
 
@@ -1322,62 +1320,47 @@ namespace Awesome::Notify {
             return wire;
         }
 
+        // RESIDENCY: a due banner emits reason 1 EXPIRED once and hides only
+        // the popup — the card stays in the shade until dismissed/acted.
+        // Transient and progress (OSD) cards vanish entirely.
+        static void expire() {
+            const auto              NOW     = Time::steadyNow();
+            bool                    changed = false;
+            std::vector<SP<SNotif>> gone;
+            for (const auto& N : notifs) {
+                if (!N->banner || N->timeoutMs <= 0 || N->waiting || N->id == heldBanner || N->deadline > NOW)
+                    continue;
+                if (vanishes(N)) {
+                    gone.push_back(N);
+                    continue;
+                }
+                // into the shade: it still exists (we advertise persistence),
+                // so no NotificationClosed — libnotify and GLib forget a
+                // closed id, and its shade actions would reach nobody
+                N->banner = false;
+                changed   = true;
+            }
+            for (const auto& N : gone) {
+                std::erase(notifs, N);
+                emitClosedAll(*N, R_EXPIRED);
+            }
+            if (changed || !gone.empty())
+                notifChanged();
+            rearmExpiry();
+        }
+
         void init() {
             Policy::prune();
-            expiry = makeShared<EventLoop::CEventLoopTimer>(
-                std::nullopt,
-                [](SP<EventLoop::CEventLoopTimer>, void*) {
-                    // RESIDENCY: a due banner emits reason 1 EXPIRED once
-                    // and hides only the popup — the card stays in the
-                    // shade until dismissed/acted. Transient and progress
-                    // (OSD) cards vanish entirely.
-                    const auto              NOW     = Time::steadyNow();
-                    bool                    changed = false;
-                    std::vector<SP<SNotif>> gone;
-                    for (const auto& N : notifs) {
-                        if (!N->banner || N->timeoutMs <= 0 || N->waiting || N->id == heldBanner || N->deadline > NOW)
-                            continue;
-                        if (vanishes(N)) {
-                            gone.push_back(N);
-                            continue;
-                        }
-                        // into the shade: it still exists (we advertise
-                        // persistence), so no NotificationClosed — libnotify
-                        // and GLib forget a closed id, and its shade actions
-                        // would reach nobody
-                        N->banner = false;
-                        changed   = true;
-                    }
-                    for (const auto& N : gone) {
-                        std::erase(notifs, N);
-                        emitClosedAll(*N, R_EXPIRED);
-                    }
-                    if (changed || !gone.empty())
-                        notifChanged();
-                    rearmExpiry();
-                },
-                nullptr);
-            EventLoop::mgr()->addTimer(expiry);
-            clearWindow = makeShared<EventLoop::CEventLoopTimer>(
-                std::nullopt,
-                [](SP<EventLoop::CEventLoopTimer>, void*) {
-                    if (!Awesome::compositorShuttingDown())
-                        commitClear();
-                },
-                nullptr);
-            EventLoop::mgr()->addTimer(clearWindow);
+            expiry.start();
+            clearWindow.start();
             dndEnd.start(applySuspend);
             applySuspend(); // the remembered DND holds from the first arrival
         }
 
         void exit() {
-            if (expiry && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(expiry);
-            expiry.reset();
+            expiry.stop();
             // the bus went first: the hidden cards die with the rest, unsent
-            if (clearWindow && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(clearWindow);
-            clearWindow.reset();
+            clearWindow.stop();
             dndEnd.stop();
             Quiet::exit();
             notifs.clear();

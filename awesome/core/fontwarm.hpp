@@ -9,10 +9,9 @@
 #pragma once
 
 #include "config.hpp"
+#include "hop.hpp"
 #include "text.hpp"
 
-#include <hyprland/src/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 
 #include <pango/pangocairo.h>
@@ -37,14 +36,12 @@ namespace Awesome {
 
         void start() {
             stop();
-            m_timer = makeShared<EventLoop::CEventLoopTimer>(START, [this](SP<EventLoop::CEventLoopTimer>, void*) { step(); }, nullptr);
-            EventLoop::mgr()->addTimer(m_timer);
+            m_timer.start();
+            m_timer.arm(START);
         }
 
         void stop() {
-            if (m_timer && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(m_timer);
-            m_timer.reset();
+            m_timer.stop();
             m_faces.clear();
             m_next = 0;
         }
@@ -91,7 +88,7 @@ namespace Awesome {
         }
 
         void step() {
-            if (!m_timer)
+            if (!m_timer.live())
                 return;
             if (m_next == 0 && m_faces.empty())
                 collect();
@@ -103,7 +100,7 @@ namespace Awesome {
                 return;
             }
             load(m_faces[m_next++]);
-            m_timer->updateTimeout(STEP);
+            m_timer.arm(STEP);
         }
 
         static void load(const SFace& f) {
@@ -124,7 +121,7 @@ namespace Awesome {
             cairo_surface_destroy(surf);
         }
 
-        SP<EventLoop::CEventLoopTimer> m_timer;
+        CLoopTimer          m_timer{[this]() { step(); }};
         std::vector<SFace>  m_faces;
         size_t              m_next = 0;
     };

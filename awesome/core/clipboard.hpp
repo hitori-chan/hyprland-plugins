@@ -5,10 +5,11 @@
 // blocks compositor dispatch.
 #pragma once
 
+#include "hop.hpp"
+
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/seat/SeatManager.hpp>
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <hyprutils/memory/SharedPtr.hpp>
 #include <hyprutils/os/FileDescriptor.hpp>
@@ -77,8 +78,8 @@ namespace Awesome {
                 return false;
             }
 
-            m_timeout = makeShared<EventLoop::CEventLoopTimer>(std::chrono::milliseconds(1500), [](SP<EventLoop::CEventLoopTimer>, void* data) { static_cast<CClipboardRead*>(data)->cancel(); }, this);
-            EventLoop::mgr()->addTimer(m_timeout);
+            m_timeout.start();
+            m_timeout.arm(std::chrono::milliseconds(1500));
 
             Hyprutils::OS::CFileDescriptor WRITE{fds[1]};
             try {
@@ -92,9 +93,7 @@ namespace Awesome {
         }
 
         void cancel() {
-            if (m_timeout && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(m_timeout);
-            m_timeout.reset();
+            m_timeout.stop();
             if (m_source)
                 wl_event_source_remove(m_source);
             m_source = nullptr;
@@ -144,9 +143,7 @@ namespace Awesome {
         void finish() {
             auto DATA = std::move(m_data);
             auto DONE = std::move(m_done);
-            if (m_timeout && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(m_timeout);
-            m_timeout.reset();
+            m_timeout.stop();
             if (m_source)
                 wl_event_source_remove(m_source);
             m_source = nullptr;
@@ -162,7 +159,7 @@ namespace Awesome {
 
         int                              m_fd = -1;
         wl_event_source*                 m_source = nullptr;
-        SP<EventLoop::CEventLoopTimer>              m_timeout;
+        CLoopTimer                       m_timeout{[this]() { cancel(); }};
         size_t                           m_maxBytes = 0;
         std::string                      m_data;
         std::function<void(std::string)> m_done;

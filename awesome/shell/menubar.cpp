@@ -36,7 +36,8 @@ namespace Awesome::Shell {
         static uint64_t   appsVersion = 0; // the index version apps were built from
         static bool       appsBuilt   = false;
         static Awesome::CAsyncFileIndex completionIndex;
-        static SP<EventLoop::CEventLoopTimer>           indexPoll;
+        static void                          indexTick();
+        static CLoopTimer                    indexPoll{indexTick};
         static Awesome::Keys::CRepeat       repeat; // the held-key repeat (see onKey)
         static uint64_t                      completionGeneration = 0;
         static uint64_t                      activationGeneration = 0;
@@ -583,8 +584,7 @@ namespace Awesome::Shell {
             compScanning = true;
             compDeadline = std::chrono::steady_clock::now() + COMPLETION_DEADLINE;
             completionIndex.request(std::move(request));
-            if (indexPoll)
-                indexPoll->updateTimeout(std::chrono::milliseconds(2));
+            indexPoll.arm(std::chrono::milliseconds(2));
         }
 
         // Up/Down (or C-p/C-n): walk the persisted prompt history
@@ -1042,18 +1042,16 @@ namespace Awesome::Shell {
     }
 
     namespace Menubar {
+        static void indexTick() {
+            pollCompletion();
+            indexPoll.arm(compScanning ? std::optional{std::chrono::milliseconds(16)} : std::nullopt);
+        }
+
         void init() {
             if (!EventLoop::mgr() || !Core::compositor() || !completionIndex.init(Core::compositor()->m_wlEventLoop))
                 return;
             ++activationGeneration;
-            indexPoll = makeShared<EventLoop::CEventLoopTimer>(
-                std::nullopt,
-                [](SP<EventLoop::CEventLoopTimer> self, void*) {
-                    pollCompletion();
-                    self->updateTimeout(compScanning ? std::optional{std::chrono::milliseconds(16)} : std::nullopt);
-                },
-                nullptr);
-            EventLoop::mgr()->addTimer(indexPoll);
+            indexPoll.start();
             // the index changed (its first scan's batches, a refresh landing):
             // an open launcher lists it now, a closed one at its next open
             Awesome::CDesktopIndex::inst().subscribe([]() {
@@ -1086,9 +1084,7 @@ namespace Awesome::Shell {
             activations.clear(); // before the tray's bus closes
             close();
             clipboard.cancel();
-            if (indexPoll && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(indexPoll);
-            indexPoll.reset();
+            indexPoll.stop();
             repeat.teardown();
             completionIndex.exit();
             apps.clear();

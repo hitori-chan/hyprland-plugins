@@ -273,12 +273,12 @@ namespace Awesome::Shell {
     // A deferred lookup (core: iconDeferred) is not a miss: it stays out of
     // the caches, and one warm a beat later picks it up — when the budgets
     // have room again.
-    static SP<EventLoop::CEventLoopTimer> retry;
+    static CLoopTimer retry{[]() { barChanged(); }};
     template <class MAP>
     static SP<ITexture> remember(MAP& m, const std::string& key, SP<ITexture> tex) {
         if (!tex && Awesome::iconDeferred()) {
-            if (retry && !retry->armed())
-                retry->updateTimeout(decodeRefused ? std::chrono::milliseconds(20) : std::chrono::milliseconds(300));
+            if (!retry.armed())
+                retry.arm(decodeRefused ? std::chrono::milliseconds(20) : std::chrono::milliseconds(300));
             decodeRefused = false;
             return nullptr;
         }
@@ -389,8 +389,7 @@ namespace Awesome::Shell {
     void iconsInit() {
         Awesome::refreshIconTheme();
         seenThemeGeneration = Awesome::iconThemeGeneration();
-        retry = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { barChanged(); }, nullptr);
-        EventLoop::mgr()->addTimer(retry);
+        retry.start();
         // the shared .desktop index (core) grew: new entries can only fill
         // MISSES (cached nulls) — a resolved icon stays resolved; clearing
         // everything per batch would re-decode every icon while the index
@@ -406,9 +405,7 @@ namespace Awesome::Shell {
     }
 
     void iconsExit() {
-        if (retry && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(retry);
-        retry.reset();
+        retry.stop();
         appIconCache.clear();
         namedIconCache.clear();
         trayIconCache.clear();

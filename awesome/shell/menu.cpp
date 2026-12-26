@@ -94,7 +94,8 @@ namespace Awesome::Shell {
         // the cascade when settling on a sibling — delaying the close is what
         // lets a diagonal move into the cascade survive.
 
-        static SP<EventLoop::CEventLoopTimer> intent;
+        static void                applyIntent();
+        static CLoopTimer          intent{applyIntent};
         static bool                intentArmed = false;
         static size_t              intentLevel = 0;
         static int                 intentIdx   = -1; // >= 0: open that row's cascade; -1: close deeper levels
@@ -125,16 +126,14 @@ namespace Awesome::Shell {
             intentLevel = level;
             intentIdx   = idx;
             intentArmed = true;
-            if (!intent) {
-                intent = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { applyIntent(); }, nullptr);
-                EventLoop::mgr()->addTimer(intent);
-            }
-            intent->updateTimeout(std::chrono::milliseconds(225)); // GTK's gtk-menu-popup-delay default
+            intent.start();
+            intent.arm(std::chrono::milliseconds(225)); // GTK's gtk-menu-popup-delay default
         }
 
         // ---- arrow-strip autoscroll: GTK's arrows scroll while rested on ----
 
-        static SP<EventLoop::CEventLoopTimer> glide;
+        static void                glideTick();
+        static CLoopTimer          glide{glideTick};
         static size_t              glideLevel = 0;
         static int                 glideDir   = 0; // ±1 row per tick, 0 = idle
 
@@ -155,15 +154,14 @@ namespace Awesome::Shell {
                 closeDeeperThan(glideLevel); // its cascade anchored to rows that just moved
                 damageMenu();
             }
-            glide->updateTimeout(std::chrono::milliseconds(50)); // keep watching — a live update may extend the list
+            glide.arm(std::chrono::milliseconds(50)); // keep watching — a live update may extend the list
         }
 
         static void glideStop() {
             if (glideDir == 0)
                 return;
             glideDir = 0;
-            if (glide)
-                glide->updateTimeout(std::nullopt);
+            glide.disarm();
         }
 
         // called from onMouseMove with the pointer's (level, row)
@@ -173,11 +171,8 @@ namespace Awesome::Shell {
                 if (glideDir != DIR || glideLevel != level) {
                     glideLevel = level;
                     glideDir   = DIR;
-                    if (!glide) {
-                        glide = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { glideTick(); }, nullptr);
-                        EventLoop::mgr()->addTimer(glide);
-                    }
-                    glide->updateTimeout(std::chrono::milliseconds(300)); // settle first, then glide
+                    glide.start();
+                    glide.arm(std::chrono::milliseconds(300)); // settle first, then glide
                 }
             } else
                 glideStop();
@@ -266,11 +261,8 @@ namespace Awesome::Shell {
 
         void exit() {
             close();
-            for (auto* T : {&intent, &glide}) {
-                if (*T && EventLoop::mgr())
-                    EventLoop::mgr()->removeTimer(*T);
-                T->reset();
-            }
+            intent.stop();
+            glide.stop();
         }
 
         // dbusmenu labels: "__" is an escaped literal underscore, a single

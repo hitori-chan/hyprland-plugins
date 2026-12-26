@@ -3,7 +3,6 @@
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <algorithm>
 #include <cerrno>
@@ -210,15 +209,11 @@ namespace Awesome {
             if (undelivered(c))
                 next = std::min(next, c->deadline);
         if (next == std::chrono::steady_clock::time_point::max()) {
-            if (m_timer)
-                m_timer->updateTimeout(std::nullopt);
+            m_timer.disarm();
             return;
         }
-        if (!m_timer) {
-            m_timer = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { Jobs::inst().onDeadline(); }, nullptr);
-            EventLoop::mgr()->addTimer(m_timer);
-        }
-        m_timer->updateTimeout(std::max(std::chrono::steady_clock::duration::zero(), next - std::chrono::steady_clock::now()) + 1ms);
+        m_timer.start();
+        m_timer.arm(std::max(std::chrono::steady_clock::duration::zero(), next - std::chrono::steady_clock::now()) + 1ms);
     }
 
     // Past the deadline: kill it. Its pidfd turns readable and the normal
@@ -255,9 +250,7 @@ namespace Awesome {
     }
 
     void Jobs::teardown() {
-        if (m_timer && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(m_timer);
-        m_timer.reset();
+        m_timer.stop();
         for (auto& c : m_children) {
             if (c->src)
                 wl_event_source_remove((wl_event_source*)c->src);

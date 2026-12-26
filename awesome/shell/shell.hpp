@@ -52,7 +52,6 @@
 #include <hyprland/src/seat/SeatManager.hpp>
 #include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/output/Damage.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>

@@ -4,7 +4,6 @@
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -61,15 +60,12 @@ namespace Awesome {
     void CDesktopIndex::start() {
         if (!Core::compositor() || !EventLoop::mgr() || !m_index.init(Core::compositor()->m_wlEventLoop))
             return;
-        m_poll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { CDesktopIndex::inst().poll(); }, nullptr);
-        EventLoop::mgr()->addTimer(m_poll);
+        m_poll.start();
         probe(false);
     }
 
     void CDesktopIndex::stop() {
-        if (m_poll && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(m_poll);
-        m_poll.reset();
+        m_poll.stop();
         m_index.exit();
         m_live     = {};
         m_next     = {};
@@ -81,7 +77,7 @@ namespace Awesome {
     void CDesktopIndex::refreshIfStale() {
         // not started, or a scan (it reads the dirs as they are) or a probe
         // under way
-        if (!m_poll || m_scanning || m_probing)
+        if (!m_poll.live() || m_scanning || m_probing)
             return;
         probe(true);
     }
@@ -137,8 +133,7 @@ namespace Awesome {
         for (const auto& D : m_dirs)
             request.roots.emplace_back(D);
         m_index.request(std::move(request));
-        if (m_poll)
-            m_poll->updateTimeout(std::chrono::milliseconds(2));
+        m_poll.arm(std::chrono::milliseconds(2));
     }
 
     void CDesktopIndex::poll() {
@@ -163,8 +158,7 @@ namespace Awesome {
         // index for the session
         if (cut)
             m_stamps.clear();
-        if (m_poll)
-            m_poll->updateTimeout(m_scanning ? std::optional{std::chrono::milliseconds(16)} : std::nullopt);
+        m_poll.arm(m_scanning ? std::optional{std::chrono::milliseconds(16)} : std::nullopt);
         if (!m_aside) {
             // and once as it ends: a subscriber may wait for the whole scan
             if (m_live.entries.size() != BEFORE || !m_scanning)

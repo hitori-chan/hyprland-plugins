@@ -68,6 +68,10 @@ store's disk writer (file syscalls on a snapshot) and the raster worker
   its own pending callback; after teardown `arm()` is a no-op.
   `CHopQueue<T, N>` batches pushes into one hop and refuses a push at its
   bound.
+- **`CLoopTimer`** is the plugin's one event-loop timer: `start()` puts
+  it on the loop, `arm(delay)` reschedules it (`nullopt` cancels), both
+  no-ops until started. It shares `CHop`'s registry: the teardown stops
+  every timer after the listeners, and `start()` is then a no-op.
 - **`CWallTimer`**: time-of-day deadlines (the clock's minute, a timed
   DND) on an absolute realtime timerfd, which fires at once after a
   suspend or a clock step; the loop's monotonic timers do not.

@@ -4,10 +4,10 @@
 // aside for a native exclusive-keyboard layer, and repeat a held key itself.
 #pragma once
 
+#include "hop.hpp"
 #include "queries.hpp"
 
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <xkbcommon/xkbcommon.h>
 
@@ -61,35 +61,29 @@ namespace Awesome::Keys {
 
         void init(FN fn) {
             m_fn = fn;
-            if (!EventLoop::mgr())
-                return;
-            m_timer = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [this](SP<EventLoop::CEventLoopTimer>, void*) { tick(); }, nullptr);
-            EventLoop::mgr()->addTimer(m_timer);
+            m_timer.start();
         }
 
         void teardown() {
             m_key = 0;
-            if (m_timer && EventLoop::mgr())
-                EventLoop::mgr()->removeTimer(m_timer);
-            m_timer.reset();
+            m_timer.stop();
         }
 
         void start(const SP<IKeyboard>& KB, uint32_t keycode) {
-            if (!KB || !KB->m_xkbState || KB->m_repeatRate <= 0 || !m_timer)
+            if (!KB || !KB->m_xkbState || KB->m_repeatRate <= 0 || !m_timer.live())
                 return;
             if (!xkb_keymap_key_repeats(xkb_state_get_keymap(KB->m_xkbState), keycode + 8))
                 return;
             m_key = keycode;
             m_gap = std::max(1, 1000 / KB->m_repeatRate);
-            m_timer->updateTimeout(std::chrono::milliseconds(std::max(KB->m_repeatDelay, 1)));
+            m_timer.arm(std::chrono::milliseconds(std::max(KB->m_repeatDelay, 1)));
         }
 
         void stop() {
             if (!m_key)
                 return; // nothing armed: every key press anywhere lands here
             m_key = 0;
-            if (m_timer)
-                m_timer->updateTimeout(std::nullopt);
+            m_timer.disarm();
         }
 
         // a press of any key ends the repeat (a keyboard's own rule), the
@@ -111,12 +105,12 @@ namespace Awesome::Keys {
                 stop();
                 return;
             }
-            if (m_key && m_timer)
-                m_timer->updateTimeout(std::chrono::milliseconds(m_gap));
+            if (m_key)
+                m_timer.arm(std::chrono::milliseconds(m_gap));
         }
 
         FN                  m_fn  = nullptr;
-        SP<EventLoop::CEventLoopTimer> m_timer;
+        CLoopTimer          m_timer{[this]() { tick(); }};
         uint32_t            m_key = 0; // evdev code; 0 = none
         int                 m_gap = 0; // ms between repeats
     };

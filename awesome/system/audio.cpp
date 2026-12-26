@@ -209,7 +209,8 @@ namespace Awesome::System {
     // with its own nearest step) shows the level it took. A headset
     // without absolute volume sends volume keys instead (BlueZ's AVRCP
     // input device), and those reach the binds.
-    static SP<EventLoop::CEventLoopTimer> headsetSettle;
+    static void                headsetRead();
+    static CLoopTimer          headsetSettle{headsetRead};
     static bool                headsetAgain = false;
     // PipeWire applies an A2DP headset's announced volume 200 ms after the
     // last announcement (TRANSPORT_VOLUME_TIMEOUT_MSEC, spa/plugins/bluez5,
@@ -219,9 +220,9 @@ namespace Awesome::System {
     static constexpr auto HEADSET_SETTLE = std::chrono::milliseconds(250);
 
     static void headsetMoved() {
-        if (compositorShuttingDown() || !headsetSettle)
+        if (compositorShuttingDown())
             return;
-        headsetSettle->updateTimeout(HEADSET_SETTLE);
+        headsetSettle.arm(HEADSET_SETTLE);
     }
 
     static void headsetRead() {
@@ -241,8 +242,7 @@ namespace Awesome::System {
     }
 
     static void headsetInit() {
-        headsetSettle = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { headsetRead(); }, nullptr);
-        EventLoop::mgr()->addTimer(headsetSettle);
+        headsetSettle.start();
         auto& L = systemBus();
         if (!L.conn())
             return;
@@ -297,9 +297,7 @@ namespace Awesome::System {
         // go with the loop — in-flight callbacks are generation-checked by
         // the teardown bump below.
         queued.reset();
-        if (headsetSettle && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(headsetSettle);
-        headsetSettle.reset();
+        headsetSettle.stop();
         headsetAgain = false;
         for (auto* D : {&sink, &source}) {
             ++D->generation; // a late wpctl callback finds itself outdated

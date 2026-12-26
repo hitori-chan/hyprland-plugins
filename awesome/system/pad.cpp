@@ -39,7 +39,6 @@
 #include <hyprland/src/devices/IPointer.hpp>
 #include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
 
 #include <aquamarine/backend/Backend.hpp>
 #include <aquamarine/input/Input.hpp>
@@ -60,7 +59,8 @@ namespace Awesome::System {
 
     constexpr auto SETTLE = std::chrono::milliseconds(400);
 
-    static SP<EventLoop::CEventLoopTimer> settle;
+    static void               settled();
+    static CLoopTimer         settle{settled};
     // per live pointer, rebuilt on every device re-check — dynamic lifetime,
     // deliberately not in the supervisor's listener registry (it is rebuilt,
     // not cleared): every pointer's destroy, and an unproven external
@@ -214,8 +214,7 @@ namespace Awesome::System {
 
     static void hotplug() {
         hotplugged = true;
-        if (settle)
-            settle->updateTimeout(SETTLE);
+        settle.arm(SETTLE);
     }
 
     // an unproven external pointer acted: it is a mouse now. The listener
@@ -226,8 +225,7 @@ namespace Awesome::System {
         if (!P || isProven(P))
             return;
         proven.push_back(wp);
-        if (settle)
-            settle->updateTimeout(SETTLE);
+        settle.arm(SETTLE);
     }
 
     // Removal is observable in-process: every device pointer's destroy
@@ -257,17 +255,15 @@ namespace Awesome::System {
 
     static CHop reapply; // a config reload's
 
+    static void settled() {
+        if (std::exchange(hotplugged, false))
+            manualState = -1; // a new pointer set: the policy is automatic again
+        watchPointers();
+        autoApply();
+    }
+
     void padInit() {
-        settle = makeShared<EventLoop::CEventLoopTimer>(
-            std::nullopt,
-            [](SP<EventLoop::CEventLoopTimer>, void*) {
-                if (std::exchange(hotplugged, false))
-                    manualState = -1; // a new pointer set: the policy is automatic again
-                watchPointers();
-                autoApply();
-            },
-            nullptr);
-        EventLoop::mgr()->addTimer(settle);
+        settle.start();
 
         if (Core::compositor() && Core::compositor()->m_aqBackend)
             supervisor().listen(Core::compositor()->m_aqBackend->events.newPointer, [](const SP<Aquamarine::IPointer>&) { hotplug(); });
@@ -287,7 +283,7 @@ namespace Awesome::System {
 
         // the login check rides the settle timer too: by the time it fires the
         // device list is populated and the notification surface is up
-        settle->updateTimeout(SETTLE);
+        settle.arm(SETTLE);
     }
 
     // queued, never a lone doLaterLock: two flips can arm in one dispatch
@@ -298,8 +294,7 @@ namespace Awesome::System {
         const bool want    = batch.size() % 2 ? !CURRENT : CURRENT;
         if (want == CURRENT)
             return; // an even run of flips
-        if (settle)
-            settle->updateTimeout(std::nullopt);
+        settle.disarm();
         hotplugged = false; // the flip comes after it: the user's choice wins
         // the cancelled re-check also attached the destroy listeners: a
         // mouse plugged in just before this toggle must still be heard
@@ -321,9 +316,7 @@ namespace Awesome::System {
         appliedState    = -1;
         announcedState  = -1;
         appliedTouchpad.reset();
-        if (settle && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(settle);
-        settle.reset();
+        settle.stop();
     }
 
     // The manual flip (XF86TouchpadToggle). Deferred out of the bind's input

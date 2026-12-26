@@ -8,6 +8,8 @@
 // goes.
 #pragma once
 
+#include "hop.hpp"
+
 #include <hyprland/src/helpers/memory/Memory.hpp>
 
 #include <chrono>
@@ -15,10 +17,6 @@
 #include <functional>
 #include <string>
 #include <vector>
-
-namespace EventLoop {
-    class CEventLoopTimer;
-}
 
 namespace Awesome {
 
@@ -98,7 +96,7 @@ namespace Awesome {
         static int          onPipeReadable(int, uint32_t, void* data);
 
         std::vector<UP<SChild>> m_children;
-        SP<EventLoop::CEventLoopTimer>     m_timer;
+        CLoopTimer              m_timer{[]() { Jobs::inst().onDeadline(); }};
     };
 
 } // namespace Awesome

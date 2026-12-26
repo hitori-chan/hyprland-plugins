@@ -145,7 +145,14 @@ namespace Awesome::Notify {
         Vector2D at;
         bool     live = false;
     } press;
-    static SP<EventLoop::CEventLoopTimer> holdTimer;
+    // the press it was armed for, still down; a lock or a native capture
+    // since dropped it (onInputBlocked)
+    static CLoopTimer          holdTimer{[]() {
+        if (!press.live)
+            return;
+        press.live = false;
+        CardMenu::open(press.hit.id, press.at);
+    }};
     constexpr auto             HOLD = std::chrono::milliseconds(450);
     constexpr double           SLOP = 6; // logical px
 
@@ -153,8 +160,7 @@ namespace Awesome::Notify {
         if (!press.live)
             return;
         press.live = false;
-        if (holdTimer)
-            holdTimer->updateTimeout(std::nullopt);
+        holdTimer.disarm();
     }
 
     static bool holdable(const SCard& c, const SHit& h) {
@@ -413,12 +419,12 @@ namespace Awesome::Notify {
             return; // middle and the side buttons: no verb
 
         auto h = hitAt(*CARD, COORDS, BIT);
-        if (BIT == 1u && holdable(*CARD, h) && holdTimer) {
+        if (BIT == 1u && holdable(*CARD, h) && holdTimer.live()) {
             dropPress();
             press.hit  = std::move(h);
             press.at   = COORDS;
             press.live = true;
-            holdTimer->updateTimeout(HOLD);
+            holdTimer.arm(HOLD);
             return;
         }
         queueHit(std::move(h));
@@ -719,8 +725,8 @@ namespace Awesome::Notify {
         // the exact position, as the press tests it: the event's is floored,
         // and a card edge at a fractional scale falls between the two
         const auto P = Input::mgr() ? Input::mgr()->getMouseCoordsInternal() : pos;
-        if (press.live && holdTimer && P.distance(press.at) > SLOP)
-            holdTimer->updateTimeout(std::nullopt); // drifted: still a click, never a hold
+        if (press.live && P.distance(press.at) > SLOP)
+            holdTimer.disarm(); // drifted: still a click, never a hold
         const auto CARD = cardAt(P);
         if (!CARD || heldButtons > 0 || Awesome::nativePointerGrabActive() || Awesome::nativeLayerOwnsPointer() ||
             (Layout::mgr() && Layout::mgr()->dragController()->target())) {
@@ -784,18 +790,7 @@ namespace Awesome::Notify {
     }
 
     void inputInit() {
-        holdTimer = makeShared<EventLoop::CEventLoopTimer>(
-            std::nullopt,
-            [](SP<EventLoop::CEventLoopTimer>, void*) {
-                // the press it was armed for, still down; a lock or a native
-                // capture since dropped it (onInputBlocked)
-                if (!press.live)
-                    return;
-                press.live = false;
-                CardMenu::open(press.hit.id, press.at);
-            },
-            nullptr);
-        EventLoop::mgr()->addTimer(holdTimer);
+        holdTimer.start();
     }
 
     void inputExit() {
@@ -803,9 +798,7 @@ namespace Awesome::Notify {
         pendingEsc.reset();
         keys.reset();
         dropPress();
-        if (holdTimer && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(holdTimer);
-        holdTimer.reset();
+        holdTimer.stop();
         CardMenu::exit();
         swallowRelease = 0;
         heldButtons    = 0;

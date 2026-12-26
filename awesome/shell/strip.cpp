@@ -507,7 +507,8 @@ namespace Awesome::Shell {
     // alone, on the monitors whose bars show them, at most once per
     // TITLE_GAP: the first at once, a burst's last one gap after.
     static constexpr auto                        TITLE_GAP = std::chrono::milliseconds(16);
-    static SP<EventLoop::CEventLoopTimer>        titleTimer;
+    static void                                  titleWarm();
+    static CLoopTimer                            titleTimer{titleWarm};
     static bool                                  titleArmed = false;
     static std::chrono::steady_clock::time_point lastTitleWarm;
     static std::vector<PHLMONITORREF>            titleMons; // a burst's bars, one entry a monitor
@@ -525,7 +526,7 @@ namespace Awesome::Shell {
     }
 
     void titleChanged(const PHLMONITOR& mon) {
-        if (!titleTimer || !mon) {
+        if (!titleTimer.live() || !mon) {
             barChanged();
             return;
         }
@@ -535,21 +536,16 @@ namespace Awesome::Shell {
             return;
         titleArmed       = true;
         const auto SINCE = std::chrono::steady_clock::now() - lastTitleWarm;
-        titleTimer->updateTimeout(SINCE >= TITLE_GAP ? std::chrono::milliseconds(0) : std::chrono::ceil<std::chrono::milliseconds>(TITLE_GAP - SINCE));
+        titleTimer.arm(SINCE >= TITLE_GAP ? std::chrono::milliseconds(0) : std::chrono::ceil<std::chrono::milliseconds>(TITLE_GAP - SINCE));
     }
 
     void stripInit() {
         Awesome::Canvas::inst().addLayer(&stripLayer(), Awesome::eLayerZ::BAR);
         Awesome::Canvas::inst().addLayer(&popupLayer(), Awesome::eLayerZ::POPUPS);
-        if (EventLoop::mgr()) {
-            titleTimer = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { titleWarm(); }, nullptr);
-            EventLoop::mgr()->addTimer(titleTimer);
-        }
+        titleTimer.start();
     }
     void stripExit() {
-        if (titleTimer && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(titleTimer);
-        titleTimer.reset();
+        titleTimer.stop();
         titleArmed = false;
         titleMons.clear();
         stripLayer().exit();

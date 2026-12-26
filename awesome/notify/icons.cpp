@@ -29,7 +29,8 @@ namespace Awesome::Notify {
     // triggers re-rolls it. Scanned once per config life (a reload rescans).
 
     static Awesome::CAsyncFileIndex     fallbackIndex;
-    static SP<EventLoop::CEventLoopTimer>           fallbackPoll;
+    static void                                  pollFallback();
+    static CLoopTimer                            fallbackPoll{pollFallback};
     static std::vector<std::string>      fallbackFiles;
     static uint64_t                      fallbackGen = 0;
     static std::chrono::steady_clock::time_point fallbackDeadline;
@@ -47,8 +48,7 @@ namespace Awesome::Notify {
         fallbackIndex.cancel(++fallbackGen);
         fallbackFiles.clear();
         fallbackScan = EFallbackScan::NONE;
-        if (fallbackPoll)
-            fallbackPoll->updateTimeout(std::nullopt);
+        fallbackPoll.disarm();
     }
 
     static void pollFallback() {
@@ -60,7 +60,7 @@ namespace Awesome::Notify {
             if (!E.directory)
                 fallbackFiles.push_back(E.path.string());
         if (!COMPLETE && std::chrono::steady_clock::now() < fallbackDeadline) {
-            fallbackPoll->updateTimeout(std::chrono::milliseconds(16));
+            fallbackPoll.arm(std::chrono::milliseconds(16));
             return;
         }
         if (!COMPLETE)
@@ -76,7 +76,7 @@ namespace Awesome::Notify {
             return "";
         if (fallbackScan == EFallbackScan::NONE) {
             fallbackScan = EFallbackScan::DONE; // without the loop: no faces
-            if (!fallbackPoll)
+            if (!fallbackPoll.live())
                 return "";
             Awesome::CAsyncFileIndex::SRequest request;
             request.generation = ++fallbackGen;
@@ -88,7 +88,7 @@ namespace Awesome::Notify {
             fallbackIndex.request(std::move(request));
             fallbackScan     = EFallbackScan::SCANNING;
             fallbackDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-            fallbackPoll->updateTimeout(std::chrono::milliseconds(2));
+            fallbackPoll.arm(std::chrono::milliseconds(2));
             return "";
         }
         if (fallbackScan != EFallbackScan::DONE || fallbackFiles.empty())
@@ -159,7 +159,8 @@ namespace Awesome::Notify {
     };
 
     static std::vector<SDecodeJob>   decodeJobs;
-    static SP<EventLoop::CEventLoopTimer>       decodePoll;
+    static void                      pollDecodeJobs();
+    static CLoopTimer                decodePoll{pollDecodeJobs};
     static bool                      slotFreed           = false;
     static bool                      waitedForDecodeSlot = false;
     static bool                      scaleDeferred       = false; // a ready decode waits for the scale budget
@@ -189,12 +190,8 @@ namespace Awesome::Notify {
     }
 
     static void armDecodePoll() {
-        if (!decodePoll)
-            return;
         const bool PENDING = std::ranges::any_of(decodeJobs, [](const auto& job) { return !resourceReady(job); });
-        decodePoll->updateTimeout(PENDING ? std::optional{std::chrono::milliseconds(16)} :
-                                      scaleDeferred ? std::optional<std::chrono::milliseconds>{SCALE_WINDOW} :
-                                                      std::nullopt);
+        decodePoll.arm(PENDING ? std::optional{std::chrono::milliseconds(16)} : scaleDeferred ? std::optional<std::chrono::milliseconds>{SCALE_WINDOW} : std::nullopt);
     }
 
     // find-or-enqueue the gatherer's job for (source, svg viewport). nullptr:
@@ -702,10 +699,10 @@ namespace Awesome::Notify {
 
     // one re-warm a walk window after a name the budget deferred (cards,
     // actions): the warm resolves them again
-    static SP<EventLoop::CEventLoopTimer> namesPoll;
+    static CLoopTimer          namesPoll{[]() { notifChanged(); }};
     void                       iconNamesDeferred() {
-        if (namesPoll && !namesPoll->armed())
-            namesPoll->updateTimeout(Awesome::ICON_WALK_WINDOW + std::chrono::milliseconds(10));
+        if (!namesPoll.armed())
+            namesPoll.arm(Awesome::ICON_WALK_WINDOW + std::chrono::milliseconds(10));
     }
 
     void ensureIconTex(SNotif& n, int iconPx, int heroWPx, int heroHCapPx) {
@@ -913,27 +910,17 @@ namespace Awesome::Notify {
         decodeJobs.reserve(MAX_PENDING_IMAGE_RESOURCES);
         if (!EventLoop::mgr() || !Core::compositor())
             return;
-        decodePoll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { pollDecodeJobs(); }, nullptr);
-        EventLoop::mgr()->addTimer(decodePoll);
-        namesPoll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { notifChanged(); }, nullptr);
-        EventLoop::mgr()->addTimer(namesPoll);
-        if (fallbackIndex.init(Core::compositor()->m_wlEventLoop)) {
-            fallbackPoll = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [](SP<EventLoop::CEventLoopTimer>, void*) { pollFallback(); }, nullptr);
-            EventLoop::mgr()->addTimer(fallbackPoll);
-        }
+        decodePoll.start();
+        namesPoll.start();
+        if (fallbackIndex.init(Core::compositor()->m_wlEventLoop))
+            fallbackPoll.start();
         Awesome::CDesktopIndex::inst().subscribe(onDesktopEntries);
     }
 
     void iconsExit() {
-        if (decodePoll && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(decodePoll);
-        decodePoll.reset();
-        if (namesPoll && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(namesPoll);
-        namesPoll.reset();
-        if (fallbackPoll && EventLoop::mgr())
-            EventLoop::mgr()->removeTimer(fallbackPoll);
-        fallbackPoll.reset();
+        decodePoll.stop();
+        namesPoll.stop();
+        fallbackPoll.stop();
         fallbackIndex.exit(); // its helper's group is signalled and reaped
         fallbackFiles.clear();
         fallbackScan = EFallbackScan::NONE;

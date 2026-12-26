@@ -16,6 +16,7 @@
 
 #include "desktop_exec.hpp"
 #include "fileindex.hpp"
+#include "hop.hpp"
 
 #include <hyprland/src/helpers/memory/Memory.hpp>
 
@@ -26,10 +27,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-namespace EventLoop {
-    class CEventLoopTimer;
-}
 
 namespace Awesome {
 
@@ -104,7 +101,7 @@ namespace Awesome {
         std::vector<std::string>              m_dirs;
         std::string                           m_stamps; // the dirs' probe: "<mtime> <dir>" a line
         std::vector<std::function<void()>>    m_subs;
-        SP<EventLoop::CEventLoopTimer>                   m_poll;
+        CLoopTimer                            m_poll{[]() { CDesktopIndex::inst().poll(); }};
         std::chrono::steady_clock::time_point m_deadline;
         uint64_t                              m_generation = 0, m_version = 0, m_probeGeneration = 0;
         bool                                  m_scanning = false, m_aside = false, m_probing = false;
