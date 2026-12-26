@@ -11,13 +11,8 @@ set -u
 
 source "$(dirname "${BASH_SOURCE[0]}")/memcap.sh" # the run's memory cap: before anything builds or launches
 HARNESS="${HYPR_HARNESS:-$HOME/.local/share/hypr-nested}"
-# One run at a time (see gate.sh).
-if [[ -z "${HYPR_HARNESS_LOCKED:-}" ]]; then
-	mkdir -p "$HARNESS"
-	exec 9>"$HARNESS/.lock"
-	flock -n 9 || { echo "$(basename "$0"): another gate/probe/dev run holds $HARNESS/.lock" >&2; exit 2; }
-	export HYPR_HARNESS_LOCKED=1
-fi
+source "$(dirname "${BASH_SOURCE[0]}")/lock.sh" # one run at a time
+harness_lock "$HARNESS"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"

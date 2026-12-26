@@ -26,12 +26,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/memcap.sh" # the run's memory cap: before
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HARNESS_DIR="${HYPR_HARNESS:-$HOME/.local/share/hypr-nested}"
 mkdir -p "$HARNESS_DIR"
-# One run at a time (see gate.sh).
-if [[ -z "${HYPR_HARNESS_LOCKED:-}" ]]; then
-	exec 9>"$HARNESS_DIR/.lock"
-	flock -n 9 || { echo "$(basename "$0"): another gate/probe/dev run holds $HARNESS_DIR/.lock" >&2; exit 2; }
-	export HYPR_HARNESS_LOCKED=1
-fi
+source "$HERE/lock.sh" # one run at a time
+harness_lock "$HARNESS_DIR"
 CFG="${HYPR_CFG:-$HERE/nested.lua}"
 # $1 (a manual launch) overrides HYPR_BIN; the harness passes HYPR_BIN and no
 # argument. Refusing a missing binary keeps a mistyped path from silently

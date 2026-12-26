@@ -26,10 +26,8 @@ GATE="$REPO/awesome/gate"
 HARNESS="${HYPR_HARNESS:-$HOME/.local/share/hypr-nested}"
 
 # one nested at a time, shared with the gate (launch.sh ends any prior nested)
-mkdir -p "$HARNESS"
-exec 9>"$HARNESS/.lock"
-flock -n 9 || { echo "check: another gate/probe/dev run holds $HARNESS/.lock" >&2; exit 2; }
-export HYPR_HARNESS_LOCKED=1
+source "$REPO/awesome/gate/lock.sh"
+harness_lock "$HARNESS"
 
 T=/tmp/hypr-gate/click
 rm -rf "$T" && mkdir -p "$T"
