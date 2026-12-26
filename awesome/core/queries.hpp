@@ -217,6 +217,13 @@ namespace Awesome {
     // workarea is the windows module's plugin-maximize box (a float sized
     // to the workarea is maximized in all but state) — the geometry is the
     // one fact both mechanisms share.
+    // a box at or past the whole workarea: maximized in all but state. It
+    // consumes no free space, and its close-box is not a spot (counted, it
+    // would blank all free area and send every spawn to the same center)
+    inline bool coversWorkArea(const CBox& b, const CBox& wa) {
+        return b.x <= wa.x && b.y <= wa.y && b.x + b.w >= wa.x + wa.w && b.y + b.h >= wa.y + wa.h;
+    }
+
     inline bool toldMaximized(const PHLWINDOW& w) {
         if (!w || !w->windowTarget())
             return false;
@@ -227,9 +234,7 @@ namespace Awesome {
         const auto MON = w->m_monitor.lock();
         if (!MON)
             return false;
-        const auto CUR = w->windowTarget()->position();
-        const auto WA  = MON->logicalBoxMinusReserved();
-        return CUR.x <= WA.x && CUR.y <= WA.y && CUR.x + CUR.w >= WA.x + WA.w && CUR.y + CUR.h >= WA.y + WA.h;
+        return coversWorkArea(w->windowTarget()->position(), MON->logicalBoxMinusReserved());
     }
 
     // A genuinely user-resizable toplevel — its last size is worth

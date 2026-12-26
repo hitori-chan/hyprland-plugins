@@ -405,9 +405,8 @@ namespace Awesome::Windows {
             const auto MON = w->m_monitor.lock();
             if (!MON)
                 return;
-            const auto CUR = w->windowTarget()->position();
-            const auto WA  = MON->logicalBoxMinusReserved();
-            if (CUR.x > WA.x || CUR.y > WA.y || CUR.x + CUR.w < WA.x + WA.w || CUR.y + CUR.h < WA.y + WA.h)
+            const auto WA = MON->logicalBoxMinusReserved();
+            if (!coversWorkArea(w->windowTarget()->position(), WA))
                 return;
             // an xdg client must have been TOLD maximized: a float that is
             // merely sized to the workarea keeps being one (X11 clients are

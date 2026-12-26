@@ -79,14 +79,6 @@ namespace Awesome::Windows::Place {
                 StateStore::inst().dirty();
         }
 
-        // a float sized to (or past) the whole workarea is maximized in all
-        // but state — it consumes no free space, and its close-spot is not a
-        // spot (counted, it would blank ALL free area and send every spawn
-        // to the same center)
-        inline bool coversWorkarea(const CBox& b, const CBox& wa) {
-            return b.x <= wa.x && b.y <= wa.y && b.x + b.w >= wa.x + wa.w && b.y + b.h >= wa.y + wa.h;
-        }
-
         // The open emission precedes Hyprland's initial fullscreen/maximize
         // application. Do not place or resize a float while any grant is
         // still pending, and do not mistake a compositor mode for a normal
@@ -137,12 +129,13 @@ namespace Awesome::Windows::Place {
             const auto WA  = MON->logicalBoxMinusReserved();
             const auto CUR = w->windowTarget()->position();
 
-            // a client-maximized or workarea-filling window is not ours to
-            // place or resize — symmetric with onWindowClose. Otherwise a
-            // born-maximized app's old windowed box would be reimposed,
-            // silently un-maximizing it (isFullscreen alone misses it: the
-            // maximize never enters compositor fullscreen).
-            if (toldMaximized(w) || coversWorkarea(CUR, WA))
+            // a client-maximized or workarea-filling window (toldMaximized
+            // reads both) is not ours to place or resize — symmetric with
+            // onWindowClose. Otherwise a born-maximized app's old windowed
+            // box would be reimposed, silently un-maximizing it
+            // (isFullscreen alone misses it: the maximize never enters
+            // compositor fullscreen).
+            if (toldMaximized(w))
                 return;
 
             // the visible floating windows to stay clear of; maximized and
@@ -159,7 +152,7 @@ namespace Awesome::Windows::Place {
                 if (Fullscreen::controller()->isFullscreen(O) || toldMaximized(O))
                     continue;
                 const auto OB = O->windowTarget()->position();
-                if (coversWorkarea(OB, WA))
+                if (coversWorkArea(OB, WA))
                     continue;
                 blockers.push_back(OB);
             }
@@ -349,7 +342,7 @@ namespace Awesome::Windows::Place {
         // is where it actually was — carry it into the spot. A
         // workarea-filling float is the plugin-maximize shape: same
         // fallback, or its close-box would read as a spot.
-        if (toldMaximized(w) || Fullscreen::controller()->isFullscreen(w) || coversWorkarea(w->windowTarget()->position(), MON->logicalBoxMinusReserved())) {
+        if (toldMaximized(w) || Fullscreen::controller()->isFullscreen(w)) {
             if (const auto WB = StateStore::inst().data().windowed.find(CLS); WB && WB->w > 5 && WB->h > 5)
                 rememberSpot(CLS, Vector2D{(double)WB->x, (double)WB->y});
             return;
