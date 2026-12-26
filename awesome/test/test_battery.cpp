@@ -72,6 +72,10 @@ bool test_battery() {
     ok &= AW_CHECK(visualState(99, false, false, false, false, true).attribution == eAttribution::Plugged);
     ok &= AW_CHECK(visualState(99, false, false, false, false, true).color == eColor::Active);
     ok &= AW_CHECK(visualState(80, false, false, true, false, true).attribution == eAttribution::Defender);
+    // power save outranks the charger: plugged or charging, the pill stays its yellow plus
+    ok &= AW_CHECK(visualState(99, false, true, false, false, true).attribution == eAttribution::PowerSave);
+    ok &= AW_CHECK(visualState(80, false, true, false, true, true).attribution == eAttribution::PowerSave);
+    ok &= AW_CHECK(visualState(80, false, true, false, true, true).color == eColor::Warning);
     ok &= AW_CHECK(visualState(15, false, false, false, false, false).color == eColor::Error);
     {
         // full: the whole body and the cap take the fill
