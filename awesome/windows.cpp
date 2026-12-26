@@ -12,6 +12,7 @@
 #include "windows/place.hpp"
 #include "windows/snap.hpp"
 #include "windows/tile.hpp"
+#include "windows/watch.hpp"
 
 #include "core/activate.hpp"
 
@@ -174,7 +175,7 @@ namespace Awesome::Windows {
             if (!w)
                 return;
             Tasklist::onMap(w);
-            Tasklist::watchMinimize(w);
+            Watch::attach(w);
         });
         // Focus landed on a minimized (hidden) window. A switch to that
         // window by name (Mod+U on an urgent one, a focus dispatch) restores
@@ -196,8 +197,10 @@ namespace Awesome::Windows {
             });
         });
         supervisor().listen(Event::bus()->m_events.window.destroy, [](PHLWINDOWREF wr) {
-            if (const auto* W = wr.get())
+            if (const auto* W = wr.get()) {
                 Tasklist::forget(W);
+                Watch::forget(W);
+            }
         });
         // An activation request (a notification click, a browser's "switch to
         // tab", any xdg-activation) reaches a MINIMIZED window. Minimize is
@@ -251,15 +254,14 @@ namespace Awesome::Windows {
         };
 
         // Windows mapped before the plugin loaded (a runtime hyprpm reload)
-        // get what window.open would have given them: the minimize and
-        // client-unmaximize watches and an arrival number (their current Z
-        // order — the best order left), and a plugin maximize the previous
-        // instance left is adopted. Placement is not redone.
+        // get what window.open would have given them: the request watch
+        // and an arrival number (their current Z order — the best order
+        // left), and a plugin maximize the previous instance left is
+        // adopted. Placement is not redone.
         for (const auto& W : Desktop::windowState()->windows()) {
             if (!W || !W->mapped())
                 continue;
-            Tasklist::watchMinimize(W);
-            watchClientUnmax(W);
+            Watch::attach(W);
             adoptOnLoad(W);
             winOrder().seqOf(W.get());
         }
@@ -276,10 +278,10 @@ namespace Awesome::Windows {
     }
 
     void CModule::teardown() {
-        // reverse of init: the policies, then the state machine (which also
-        // clears its per-window self-minimize listeners — a stateChanged
-        // firing mid-teardown cannot re-arm a hop: the hops are already
-        // reset by the supervisor)
+        // the request watches first (a request firing mid-teardown cannot
+        // re-arm a hop), then the reverse of init: the policies, then the
+        // state machine
+        Watch::teardown();
         pendingActivates.reset();
         pendingFocusAway.reset();
         pendingRestoreLast.reset();

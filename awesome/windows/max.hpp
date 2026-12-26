@@ -332,16 +332,10 @@ namespace Awesome::Windows {
         }
 
         // A client's own unmaximize (its titlebar restore button, a titlebar
-        // double-click) on a plugin-maximized window. The compositor drops
-        // it — it only honors an unmaximize for a window IT holds maximized,
-        // and the adoption cleared that — so the client would stay told
-        // maximized forever (and reopen maximized). The request flag is
-        // volatile, so it is read in the backend's emission; the restore is
-        // deferred out of it.
-        inline std::unordered_map<const void*, Hyprutils::Signal::CHyprSignalListener>& unmaxRequestListeners() {
-            static std::unordered_map<const void*, Hyprutils::Signal::CHyprSignalListener> M;
-            return M;
-        }
+        // double-click) on a plugin-maximized window (windows/watch.hpp).
+        // The compositor drops it — it only honors an unmaximize for a
+        // window IT holds maximized, and the adoption cleared that — so the
+        // client would stay told maximized forever (and reopen maximized).
         inline CHopQueue<PHLWINDOWREF, 16>& clientUnmaxes() {
             static CHopQueue<PHLWINDOWREF, 16> Q([](std::vector<PHLWINDOWREF>& batch) {
                 // still plugin-maximized: the toggle takes its restore
@@ -356,15 +350,11 @@ namespace Awesome::Windows {
 
         // A client's titlebar drag (an xdg move; XWayland advertises
         // _NET_WM_MOVERESIZE but never handles it) on a plugin-maximized
-        // window: the compositor began the drag in the
+        // window (windows/watch.hpp): the compositor began the drag in the
         // same emission (its own listener runs first), and the Super-drag
         // swallow never saw it. awesome's mouse.client.move refuses a
         // maximized client: end the drag out of the emission (the end
         // refocuses) and re-assert the box.
-        inline std::unordered_map<const void*, Hyprutils::Signal::CHyprSignalListener>& moveRequestListeners() {
-            static std::unordered_map<const void*, Hyprutils::Signal::CHyprSignalListener> M;
-            return M;
-        }
         inline CHopQueue<PHLWINDOWREF, 16>& refusedDrags() {
             static CHopQueue<PHLWINDOWREF, 16> Q([](std::vector<PHLWINDOWREF>& batch) {
                 for (const auto& WR : batch) {
@@ -375,20 +365,6 @@ namespace Awesome::Windows {
                 queueReflow();
             });
             return Q;
-        }
-
-        inline void watchClientUnmax(const PHLWINDOW& w) {
-            unmaxRequestListeners()[w.get()] = w->backend().m_events.stateRequest.listen([wr = PHLWINDOWREF{w}](const Desktop::View::SBackendStateRequest& req) {
-                if (!req.maximized.has_value() || *req.maximized)
-                    return;
-                const auto W = wr.lock();
-                if (W && pluginMaximized(W))
-                    clientUnmaxes().push(wr);
-            });
-            moveRequestListeners()[w.get()] = w->backend().m_events.moveRequest.listen([wr = PHLWINDOWREF{w}]() {
-                if (const auto W = wr.lock(); W && pluginMaximized(W))
-                    refusedDrags().push(wr);
-            });
         }
 
         // A plugin-maximized window outlives a reload (or disable/enable)
@@ -506,16 +482,6 @@ namespace Awesome::Windows {
         inline void init() {
             loadWindowed();
 
-            // the client-unmaximize watch lives as long as the window
-            supervisor().listen(Event::bus()->m_events.window.open, [](PHLWINDOW w) {
-                if (w)
-                    watchClientUnmax(w);
-            });
-            supervisor().listen(Event::bus()->m_events.window.destroy, [](PHLWINDOWREF wr) {
-                unmaxRequestListeners().erase(wr.get());
-                moveRequestListeners().erase(wr.get());
-            });
-
             // A window closed while plugin-maximized: keep its windowed box
             // as the app's remembered size (the window ref itself is about
             // to expire).
@@ -595,14 +561,8 @@ namespace Awesome::Windows {
             adopts().reset();
             maxToggles().reset();
             reflowQueued() = false;
-            for (auto& [K, L] : unmaxRequestListeners())
-                L.reset();
-            unmaxRequestListeners().clear();
             clientUnmaxes().reset();
             refusedDrags().reset();
-            for (auto& [K, L] : moveRequestListeners())
-                L.reset();
-            moveRequestListeners().clear();
         }
     } // namespace Max
 

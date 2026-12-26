@@ -24,7 +24,6 @@
 #include <hyprland/src/output/Damage.hpp>
 
 #include <functional>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -136,18 +135,6 @@ namespace Awesome::Windows::Tasklist {
         // the hidden window.
         if (Desktop::focusState())
             Desktop::focusState()->fullWindowFocus(nullptr, Desktop::FOCUS_REASON_DISPATCH_FOCUSWINDOW);
-    }
-
-    // Hyprland's onUpdateState ignores requestsMinimize, so a client's own
-    // minimize button is dead without this — on BOTH backends: the xdg
-    // set_minimize (CSD) and X11's _NET_WM_STATE_HIDDEN / WM_CHANGE_STATE
-    // (XWayland clients, Wine). Both backends route the request into the
-    // backend's stateRequest with a VOLATILE .minimized (the compositor
-    // resets the flag right after the emit), so it's read synchronously in
-    // the signal and the state change is deferred out of the request.
-    inline std::unordered_map<const void*, Hyprutils::Signal::CHyprSignalListener>& minReqListeners() {
-        static std::unordered_map<const void*, Hyprutils::Signal::CHyprSignalListener> M;
-        return M;
     }
 
     // Minimized = in the stack AND still hidden: the compositor un-hides
@@ -316,10 +303,13 @@ namespace Awesome::Windows::Tasklist {
             taskChangedHook()();
     }
 
-    // Client minimize/unminimize requests, applied out of the request's
-    // emission (one drain per turn, a burst coalesced; a client flooding
-    // set_minimized is capped — 64 pending requests is far past any real
-    // client's toggling).
+    // Client minimize/unminimize requests (windows/watch.hpp), applied out
+    // of the request's emission (one drain per turn, a burst coalesced; a
+    // client flooding set_minimized is capped — 64 pending requests is far
+    // past any real client's toggling). Hyprland's onUpdateState ignores
+    // requestsMinimize, so a client's own minimize button is dead without
+    // this — on both backends: the xdg set_minimize (CSD) and X11's
+    // _NET_WM_STATE_HIDDEN / WM_CHANGE_STATE (XWayland clients, Wine).
     inline CHopQueue<std::pair<PHLWINDOWREF, bool>, 64>& minReqs() {
         static CHopQueue<std::pair<PHLWINDOWREF, bool>, 64> Q([](std::vector<std::pair<PHLWINDOWREF, bool>>& batch) {
             if (sessionLocked())
@@ -335,24 +325,6 @@ namespace Awesome::Windows::Tasklist {
             }
         });
         return Q;
-    }
-
-    // Attach the self-minimize listener to a freshly-opened window (from
-    // window.open). The listener is dropped in forget() on destroy / exit.
-    // The BACKEND's stateRequest is the one signal both backends carry the
-    // (volatile) minimize request on — the toplevel's raw stateChanged does
-    // not exist for X11 windows at all.
-    inline void watchMinimize(const PHLWINDOW& w) {
-        if (!w)
-            return;
-        minReqListeners()[w.get()] = w->backend().m_events.stateRequest.listen([wr = PHLWINDOWREF{w}](const Desktop::View::SBackendStateRequest& req) {
-            const auto W = wr.lock();
-            if (!W)
-                return;
-            if (!req.minimized.has_value())
-                return; // this request carried a fullscreen/maximize change, not a minimize
-            minReqs().push({wr, *req.minimized});
-        });
     }
 
     inline void restoreLast() {
@@ -375,7 +347,6 @@ namespace Awesome::Windows::Tasklist {
 
     inline void forget(const void* w) {
         winOrder().forget(w);
-        minReqListeners().erase(w);
         auto& S = minStack();
         std::erase_if(S, [w](const SMinimized& m) { return m.key == w || m.w.expired(); });
     }
@@ -418,9 +389,6 @@ namespace Awesome::Windows::Tasklist {
         winOrder().clear();
         minStack().clear();
         minReqs().reset();
-        for (auto& [K, L] : minReqListeners())
-            L.reset();
-        minReqListeners().clear();
     }
 
 } // namespace Awesome::Windows::Tasklist
