@@ -31,6 +31,7 @@ namespace Awesome::Glyph {
         CHEVRON_RIGHT,
         SEND,
         CHECK,
+        APP, // the generic mark of an app with no icon: the cards' face, the bar's task
         COUNT_,
     };
 
@@ -73,6 +74,9 @@ namespace Awesome::Glyph {
         {16, 16, "<path " AW_STROKE " d=\"M6 4l4 4-4 4\"/>"},
         {16, 16, "<path " AW_STROKE_W("1.7") " d=\"M8 12.6V3.8M4.6 7.1L8 3.7l3.4 3.4\"/>"},
         {16, 16, "<path " AW_STROKE_W("1.6") " d=\"M3.4 8.4l3 3 6.2-6.6\"/>"},
+        {16, 16, "<rect width=\"16\" height=\"16\" rx=\"3.5\" fill=\"#fff\" fill-opacity=\".11\"/><path fill=\"#fff\" fill-opacity=\".7\""
+                 " d=\"M4.8 4h1.4a.8.8 0 0 1 .8.8v1.4a.8.8 0 0 1-.8.8H4.8a.8.8 0 0 1-.8-.8V4.8a.8.8 0 0 1 .8-.8zm5 0h1.4a.8.8 0 0 1 .8.8v1.4a.8.8 0 0 1-.8.8H9.8a.8.8 0 0 1-.8-.8V4.8a.8.8 0 0 1 .8-.8z"
+                 "m-5 5h1.4a.8.8 0 0 1 .8.8v1.4a.8.8 0 0 1-.8.8H4.8a.8.8 0 0 1-.8-.8V9.8a.8.8 0 0 1 .8-.8zm5 0h1.4a.8.8 0 0 1 .8.8v1.4a.8.8 0 0 1-.8.8H9.8a.8.8 0 0 1-.8-.8V9.8a.8.8 0 0 1 .8-.8z\"/>"},
     }};
 #undef AW_STROKE
 #undef AW_STROKE_W

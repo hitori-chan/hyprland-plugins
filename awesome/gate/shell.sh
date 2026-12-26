@@ -131,6 +131,10 @@ read -r HA0 _ <<<"$(hq awesome cells | awk '$1 == "task" { print $2, $3; exit }'
 reflowed_back() { (($(accent_px "$1" "$HA0" "$HB0") > 20 && $(lifted_px "$1" "$HA0" "$HB0") <= 2)); }
 chk "shell: a hover that reflowed is undone where the task went" \
 	shot_until 3 "$STATE/strip-reflow-left.png" reflowed_back "$STATE/strip-reflow-left.png"
+# an app with no icon (hovb) wears the cards' generic mark in its slot
+# ([10][icon 16]), never an empty one
+chk "shell: an iconless task wears the generic mark" \
+	test "$(lit_px "$STATE/strip-reflow-left.png" $((HA0 + 10)) $((HA0 + 26)) 6 22)" -gt 12
 close_wait "$(class_addr hovb)"
 
 # ---- the window list: right-click a task -----------------------------------

@@ -630,59 +630,24 @@ namespace Awesome::Notify {
     // whether the identity rides as the corner badge.
     // the deterministic generic mark an iconless card wears (identity empty
     // AND the fallback face dir empty): the theme's application-default-icon
-    // when it exists, else an apps-grid glyph in the theme ink — no card is
-    // ever faceless. One per (size, ink, plate), shared across cards. A
-    // reload drops them (the theme may have changed).
-    static SP<ITexture> genericMarkNow(int px);
+    // when it exists, else core's glyph in the theme ink (the bar's iconless
+    // tasks wear the same) — no card is ever faceless. One per (size, ink),
+    // shared across cards. A reload drops them (the theme may have changed).
     static SP<ITexture> genericMark(int px) {
-        const auto KEY = std::to_string(px) + "|" + std::to_string(Awesome::cfg().getColor("plugin:awesome:notify:col_fg")) + "|" +
-            std::to_string(Awesome::cfg().getColor("plugin:awesome:theme:col_rim"));
+        const auto KEY = std::to_string(px) + "|" + std::to_string(Awesome::cfg().getColor("plugin:awesome:notify:col_fg"));
         if (const auto IT = genericMarks.find(KEY); IT != genericMarks.end())
             return IT->second;
-        auto TEX = genericMarkNow(px);
-        if (!TEX)
+        SP<ITexture> tex;
+        if (const auto PATH = Parse::resolveImage("application-default-icon", px); !PATH.empty())
+            tex = syncFileTex(PATH, px, 0, 0).texture; // a small theme SVG: decode here, not on the worker
+        else
+            tex = Awesome::Glyph::tex(Awesome::Glyph::eGlyph::APP, Awesome::color(Awesome::cfg().getColor("plugin:awesome:notify:col_fg")), px);
+        if (!tex)
             return nullptr;
         if (genericMarks.size() >= 8)
             genericMarks.clear();
-        genericMarks.emplace(KEY, TEX);
-        return TEX;
-    }
-
-    static SP<ITexture> genericMarkNow(int px) {
-        if (const auto PATH = Parse::resolveImage("application-default-icon", px); !PATH.empty())
-            return syncFileTex(PATH, px, 0, 0).texture; // a small theme SVG: decode here, not on the worker
-
-        auto*        SURF = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, px, px);
-        auto*        CT   = cairo_create(SURF);
-        const auto   INK  = Awesome::color(Awesome::cfg().getColor("plugin:awesome:notify:col_fg")), PLATE = Awesome::color(Awesome::cfg().getColor("plugin:awesome:theme:col_rim"));
-        auto         rounded = [&](double x, double y, double w, double h, double r) {
-            cairo_new_sub_path(CT);
-            cairo_arc(CT, x + w - r, y + r, r, -M_PI_2, 0);
-            cairo_arc(CT, x + w - r, y + h - r, r, 0, M_PI_2);
-            cairo_arc(CT, x + r, y + h - r, r, M_PI_2, M_PI);
-            cairo_arc(CT, x + r, y + r, r, M_PI, 1.5 * M_PI);
-            cairo_close_path(CT);
-        };
-        rounded(0, 0, px, px, px * 0.22);
-        cairo_set_source_rgba(CT, PLATE.r, PLATE.g, PLATE.b, PLATE.a * 0.55);
-        cairo_fill(CT);
-        const double G = px * 0.16, GAP = px * 0.12;
-        const double X0 = (px - (2 * G + GAP)) / 2;
-        for (int q = 0; q < 2; q++)
-            for (int r = 0; r < 2; r++) {
-                rounded(X0 + q * (G + GAP), X0 + r * (G + GAP), G, G, G * 0.35);
-                cairo_set_source_rgba(CT, INK.r, INK.g, INK.b, INK.a * 0.7);
-                cairo_fill(CT);
-            }
-        cairo_destroy(CT);
-        if (cairo_surface_status(SURF) != CAIRO_STATUS_SUCCESS) {
-            cairo_surface_destroy(SURF);
-            return nullptr;
-        }
-        cairo_surface_flush(SURF);
-        auto TEX = Render::renderer()->createTexture(SURF);
-        cairo_surface_destroy(SURF);
-        return TEX;
+        genericMarks.emplace(KEY, tex);
+        return tex;
     }
 
     // an image-data card's face is uploaded: what it was built from is no

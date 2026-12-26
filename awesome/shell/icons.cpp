@@ -2,6 +2,7 @@
 
 #include "../core/icons.hpp" // the shared XDG walk + the GTK theme name
 #include "../core/desktopindex.hpp"
+#include "../core/glyph.hpp" // the generic mark of an iconless app
 
 #include "shell/shell.hpp"
 
@@ -291,10 +292,9 @@ namespace Awesome::Shell {
     // rasterized at the cell's device size, so a foreground or a scale change
     // invalidates every icon cache — checked at the caches' entrances
 
-    // class -> texture; nullptr is cached too (= leave the icon cell empty).
+    // class -> texture. An app with no icon (or no class) wears the cards'
+    // generic mark: the theme's, else core's glyph.
     SP<ITexture>                                         appIcon(const std::string& klass) {
-        if (klass.empty())
-            return nullptr;
         if (const auto IT = appIconCache.find(klass); IT != appIconCache.end())
             return IT->second;
 
@@ -302,10 +302,16 @@ namespace Awesome::Shell {
             return nullptr;
 
         Awesome::iconDeferred() = false;
-        auto path = resolveIconPath(klass);
+        std::string path;
+        if (!klass.empty()) {
+            path = resolveIconPath(klass);
+            if (path.empty())
+                path = resolveIconPath(desktopIconName(klass));
+        }
         if (path.empty())
-            path = resolveIconPath(desktopIconName(klass));
-        return remember(appIconCache, klass, path.empty() ? nullptr : loadIcon(path));
+            path = resolveIconPath("application-default-icon");
+        return remember(appIconCache, klass,
+                        path.empty() ? Glyph::tex(Glyph::eGlyph::APP, color(cfg().getColor("plugin:awesome:shell:col_fg")), iconDevicePx()) : loadIcon(path));
     }
 
     // icon name or absolute path (a .desktop Icon= value) -> texture; nullptr cached too
