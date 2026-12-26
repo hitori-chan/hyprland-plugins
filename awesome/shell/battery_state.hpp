@@ -37,6 +37,17 @@ namespace Awesome::Shell::Battery {
         return status == "Charging" || status == "Full" || status == "Not charging";
     }
 
+    // The capsule a plug edge posts, null for none: the plug's edges, not the
+    // status's, so plugging into a full or held pack still answers and the
+    // firmware starting or holding charge on the cable says nothing.
+    // lastPlugged: the last known plug state, -1 before one.
+    constexpr const char* plugEdgeWords(int lastPlugged, std::string_view status) {
+        const bool PLUGGED = statusIsPlugged(status);
+        if (lastPlugged < 0 || PLUGGED == (lastPlugged == 1))
+            return nullptr;
+        return !PLUGGED ? "On Battery" : status == "Charging" ? "Charging" : "Plugged In";
+    }
+
     // Power Profiles Daemon's explicit user-selected energy-saving profile.
     // ACPI platform_profile is a hardware tuning hint and is intentionally
     // not a power-save signal.

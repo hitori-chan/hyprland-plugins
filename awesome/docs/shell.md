@@ -117,8 +117,8 @@ The udev packs read as one (a dual-pack laptop); USB-C and headset
 batteries are ignored. Packs are read at load, then by a helper on each
 pack uevent and every minute: their attributes evaluate ACPI methods
 (milliseconds each on a ThinkPad), so the compositor never waits on one.
-A change to charging or discharging posts a capsule; 20 % and 5 % post
-the low and critical cards.
+Plugging in posts a capsule (Charging, or Plugged In when full or held),
+unplugging On Battery; 20 % and 5 % post the low and critical cards.
 
 After 500 ms under the pointer a dark note names its state; leaving, the
 lock, a real fullscreen window or an open menu removes it:

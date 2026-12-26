@@ -72,6 +72,19 @@ bool test_battery() {
     ok &= AW_CHECK(visualState(99, false, false, false, false, true).attribution == eAttribution::Plugged);
     ok &= AW_CHECK(visualState(99, false, false, false, false, true).color == eColor::Active);
     ok &= AW_CHECK(visualState(80, false, false, true, false, true).attribution == eAttribution::Defender);
+    // the plug's edges post the capsule, the status's alone never ("-": none)
+    const auto EDGE = [](int last, const char* status) {
+        const char* W = plugEdgeWords(last, status);
+        return std::string{W ? W : "-"};
+    };
+    ok &= AW_CHECK(EDGE(0, "Charging") == "Charging");
+    ok &= AW_CHECK(EDGE(0, "Not charging") == "Plugged In");
+    ok &= AW_CHECK(EDGE(0, "Full") == "Plugged In");
+    ok &= AW_CHECK(EDGE(1, "Discharging") == "On Battery");
+    ok &= AW_CHECK(EDGE(1, "Charging") == "-");
+    ok &= AW_CHECK(EDGE(1, "Not charging") == "-");
+    ok &= AW_CHECK(EDGE(0, "Discharging") == "-");
+    ok &= AW_CHECK(EDGE(-1, "Charging") == "-");
     // power save outranks the charger: plugged or charging, the pill stays its yellow plus
     ok &= AW_CHECK(visualState(99, false, true, false, false, true).attribution == eAttribution::PowerSave);
     ok &= AW_CHECK(visualState(80, false, true, false, true, true).attribution == eAttribution::PowerSave);

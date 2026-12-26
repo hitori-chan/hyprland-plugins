@@ -29,7 +29,7 @@ namespace Awesome::Shell {
     static std::string batteryStatus;
     // the alerts' edge state (alerts() below): out here with the rest of the
     // battery's state so exit() leaves nothing latched
-    static std::string alertLastStatus;
+    static int         alertLastPlugged = -1; // the last known plug state, -1 before one
     static bool        alertWarned = false, alertCritical = false;
 
     // The note's rate: the packs' summed draw (power over energy, else
@@ -426,14 +426,11 @@ namespace Awesome::Shell {
             // duplicate low card, or a 3s transient replacing the sticky critical)
             const bool KNOWN = status == "Charging" || status == "Discharging" || status == "Full" || status == "Not charging";
 
-            if (KNOWN && !alertLastStatus.empty() && status != alertLastStatus) {
-                if (status == "Charging")
-                    NOTIFY(0, 3000, "Charging", cap + "%", true);
-                else if (status == "Discharging")
-                    NOTIFY(0, 3000, "On Battery", cap + "%", true);
+            if (KNOWN) {
+                if (const char* WORDS = plugEdgeWords(alertLastPlugged, status))
+                    NOTIFY(0, 3000, WORDS, cap + "%", true);
+                alertLastPlugged = statusIsPlugged(status);
             }
-            if (KNOWN)
-                alertLastStatus = status;
 
             if (status == "Discharging") {
                 if (capN <= CRIT && !alertCritical) {
@@ -602,7 +599,7 @@ namespace Awesome::Shell {
             batteryPlugged = batteryCharging = batteryDefend = batterySave = batteryUnknown = false;
             batteryDirs.clear();
             batteryStatus.clear();
-            alertLastStatus.clear();
+            alertLastPlugged = -1;
             alertWarned = alertCritical = false;
         }
     } // namespace Battery
