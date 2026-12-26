@@ -1,6 +1,6 @@
 # Sourced first by every entry point that builds or runs a nested (gate,
-# probe, dev, launch, sweep): the run lives in a memory-capped cgroup of
-# its own.
+# probe, dev, launch, sweep, fork, click's check): the run lives in a
+# memory-capped cgroup of its own.
 #
 # The host can sit near its limit (other workloads, swap nearly full). The
 # kernel's global OOM killer then takes whatever allocates next; under

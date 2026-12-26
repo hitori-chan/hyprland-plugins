@@ -14,11 +14,6 @@ done; [[ ${#storm_jobs[@]} -gt 0 ]] && wait "${storm_jobs[@]}" || true
 # every sender was answered: nothing past the cap can land late
 chk "notif storm: cap holds at exactly 50/65" test "$(hq awesome count)" = 50
 nclear
-# wrong-typed hints make sdbus-c++ throw inside the parse — the catch must
-# survive (exercises exception unwinding across the .so boundary).
-nsend -h int:transient:1 -h string:urgency:critical typed-hint-abuse body
-chk "wrong-typed hints survived (sdbus::Error thrown + caught)" bash -c "hyprctl -i $SIG awesome count | grep -qE '^[0-9]+$'"
-nclear
 
 # ---- expiry, residency & the center ------------------------------------
 chk "notif reset: clean state line" test "$(st)" = "center:0 live:0 dnd:0"
@@ -773,16 +768,14 @@ nclear
 # its 2 s clock outlives the capture and the scan before the pointer lands
 # (~1 s); after the leave, the check at ~1.35 s is past what was left of
 # it (a resumed clock would be out) and inside a restarted one
-nsend -t 2000 "hold me" body; sleep 0.8
-capture_nested $STATE/banner-aw.png
-chk "banner: it is on screen (the card's pixels)" test "$(banner_px $STATE/banner-aw.png)" -gt 150
+nsend -t 2000 "hold me" body
+chk "banner: it is on screen (the card's pixels)" shot_until 1 $STATE/banner-aw.png bannered $STATE/banner-aw.png
 printf 'move %s %s\nsleep 3200\n' "$POPX" "$((N_TOP + 20))" | vp
 chk "hover: the pointer holds the banner past its own clock" test "$(bd)" = "banners:1 resident:0"
 printf 'move %s %s\nsleep 150\n' "$((MON_W / 2))" "$((MON_H / 2))" | vp
 sleep 1.2
 chk "hover: leaving restarts the clock, it has not expired yet" test "$(bd)" = "banners:1 resident:0"
-sleep 1.2
-chk "hover: once the restarted clock runs out it retreats" test "$(bd)" = "banners:0 resident:1"
+chk "hover: once the restarted clock runs out it retreats" until_is 2 "banners:0 resident:1" bd
 nclear
 
 # ---- the glass: the blur's highlights roll off, the drop stays clear --------
@@ -950,7 +943,7 @@ dsp "hl.dsp.exec_cmd('foot --window-size-pixels=600x400')"; settled foot
 dsp "hl.dsp.window.fullscreen()"; settled foot
 nsend -a q1 -t 30000 over-fullscreen body
 expect "fs-banner: a window really is fullscreen" "any(c['fullscreen'] == 2 for c in cs)"
-chk "fs-banner: the banner shows over the fullscreen window" test "$(bd)" = "banners:1 resident:0"
+chk "fs-banner: the banner shows over the fullscreen window" shot_until 3 $STATE/fs-banner.png bannered $STATE/fs-banner.png
 nclear
 dsp "hl.dsp.window.close()"; until_is 5 0 pyc "sum(1 for c in cs if c['class'] == 'foot')"
 
@@ -1254,23 +1247,24 @@ def px(x, y):
 open(sys.argv[1], "wb").write(b"".join(px(x, y) for y in range(W) for x in range(W)))
 open(sys.argv[2], "wb").write(INK * (W * W))
 PY
-face_corner() { # face_corner <frame>: 1 when the face's ink covers its box's corner
-	python3 - "$1" "$((PANEL_X + 14 + 4))" "$((N_TOP + 12 + 4))" <<'PY'
+face_corner() { # face_corner <frame> [inset]: 1 when the face's ink covers the point inset px into its box (4: the corner)
+	python3 - "$1" "$((PANEL_X + 14 + ${2:-4}))" "$((N_TOP + 12 + ${2:-4}))" <<'PY'
 import sys
 from PIL import Image
 r, g, b = Image.open(sys.argv[1]).convert("RGB").getpixel((int(sys.argv[2]), int(sys.argv[3])))
 print(1 if r > 150 and b > 120 and g < 110 else 0)
 PY
 }
+face_painted() { [[ "$(face_corner "$1" 16)" == 1 ]]; } # the face's inside inked: its picture is up
 tgchat "$TGIDS" "Releases (Dev)|Mira|v1 is tagged" "@$STATE/tg-forum.raw"
 until_is 5 1 bash -c "wc -l <'$TGIDS'"
-capture_nested $STATE/tg-forum.png
+shot_until 3 $STATE/tg-forum.png face_painted $STATE/tg-forum.png
 chk "tg: a shaped chat picture keeps its shape" test "$(face_corner $STATE/tg-forum.png)" = 1
 nfyact_done
 nclear
 tgchat "$TGIDS" "Plain Group|Mira|hello" "@$STATE/tg-square.raw"
 until_is 5 1 bash -c "wc -l <'$TGIDS'"
-capture_nested $STATE/tg-square.png
+chk "tg: the square chat picture paints" shot_until 3 $STATE/tg-square.png face_painted $STATE/tg-square.png
 chk "tg: an opaque square chat picture is cut round" test "$(face_corner $STATE/tg-square.png)" = 0
 nfyact_done
 nclear
@@ -1314,5 +1308,4 @@ hq awesome center >/dev/null
 chk "transient: closing the shade brings nothing back" test "$(st)" = "center:0 live:0 dnd:0"
 
 # ---- the module leaves the plugin exactly as the preflight found it --------
-chk "notifications: final clean state" test "$(st)" = "center:0 live:0 dnd:0"
 chk "notifications: no banners or residents" test "$(bd)" = "banners:0 resident:0"

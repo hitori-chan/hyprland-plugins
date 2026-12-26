@@ -57,7 +57,11 @@ for pid in $(pgrep -x Hyprland 2>/dev/null); do
 done
 for k in $KILLED; do
 	for _ in $(seq 1 50); do kill -0 "$k" 2>/dev/null || break; sleep 0.1; done
-	kill -0 "$k" 2>/dev/null && { echo "launch: prior nested $k survived 5s, SIGKILL"; kill -9 "$k" 2>/dev/null; sleep 0.3; }
+	if kill -0 "$k" 2>/dev/null; then
+		echo "launch: prior nested $k survived 5s, SIGKILL"
+		kill -9 "$k" 2>/dev/null
+		for _ in $(seq 1 20); do kill -0 "$k" 2>/dev/null || break; sleep 0.1; done
+	fi
 done
 sweep_nested_dirs
 

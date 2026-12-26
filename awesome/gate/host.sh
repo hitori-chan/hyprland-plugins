@@ -1,4 +1,5 @@
-# The nested's private host compositor. Sourced by launch.sh and stop.sh.
+# The nested's private host compositor and the pinned Aquamarine. Sourced
+# by harness.sh, launch.sh, stop.sh and fork.sh.
 #
 # The nested Hyprland runs aquamarine's WAYLAND backend (its headless
 # backend cannot allocate buffers on its own), so it needs a parent

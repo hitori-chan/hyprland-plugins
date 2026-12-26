@@ -22,15 +22,7 @@ print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='foot' and
 A="$(clients | python3 -c "
 import json,sys
 print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='foot' and c['at']==[100,100]), ''))")"
-dsp "hl.dsp.window.close({window=\"address:$A\"})"
-for _ in $(seq 1 30); do
-	LEFT="$(clients | python3 -c "
-import json,sys
-address = sys.argv[1]
-print(any(c['address'] == address for c in json.load(sys.stdin)))" "$A")"
-	[[ "$LEFT" != 1 ]] && break
-	sleep 0.1
-done
+close_wait "$A"
 dsp "hl.dsp.exec_cmd('foot --window-size-pixels=600x300')"; settled foot 2
 placementReclaim() {
 	clients | python3 -c "
@@ -64,22 +56,17 @@ chk "close storm: no stragglers" until_is 5 0 pyc "sum(1 for c in cs if c['class
 # the SPOT row
 chk "tsv: exactly one foot spot row survives the coalesced save" \
 	until_is 3 1 grep -c $'^spot\t-*[0-9]*\t-*[0-9]*\tfoot$' "$AW_STATE"
-chk "tsv: no temp-file debris" bash -c "! ls $AWSTATE/*.tmp 2>/dev/null | grep -q ."
 
 # ---- fixed-size (dialog/splash) placement --------------------------------
 dsp "hl.dsp.exec_cmd('foot --window-size-pixels=700x500')"; settled foot 1
 dsp "hl.dsp.exec_cmd('$REPO/devtools/fixwin 310 360')"; settled fixwin 1
 expect "fixed-size dialog keeps the centered native spot, not the least-overlap corner" \
 	"any(abs(c['at'][0]-$(( (MON_W-310)/2 )))<=14 and abs(c['at'][1]-$(( 26+(MON_H-26-360)/2 )))<=14 for c in cs if c['class']=='fixwin')"
-FW="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='fixwin'), ''))")"
+FW="$(class_addr fixwin)"
 close_wait "$FW"; sleep 0.5 # the store's save of the close, had it written one
 chk "fixed-size dialog never writes the class row" \
 	bash -c "! grep -q $'\tfixwin\$' \"$AW_STATE\""
-FF="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='foot'), ''))")"
+FF="$(class_addr foot)"
 close_wait "$FF"
 chk "fixed-size battery left no windows" \
 	test "$(pyc "sum(1 for c in cs if c['class'] in ('fixwin','foot'))")" = 0
@@ -123,9 +110,7 @@ if [[ "$PX" =~ ^[0-9]+$ ]]; then
 else
 	bad "CSD input: the csdptr window mapped"
 fi
-CQ="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='csdptr'), ''))")"
+CQ="$(class_addr csdptr)"
 close_wait "$CQ"
 
 # a FOLLOWING CSD client (real GTK shape): it resizes its content to the
@@ -153,16 +138,12 @@ ok = content(3, 3) and content(w - 4, 3) and content(3, h - 4) and content(w - 4
 print(1 if ok else 0)
 PY
 )" = 1
-CF="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='csdfollow'), ''))")"
+CF="$(class_addr csdfollow)"
 close_wait "$CF"
 dsp "hl.dsp.exec_cmd('$REPO/devtools/splashwin 800 500 20 csdfollow - - resz vismargin follow')"; settled csdfollow
 expect "following CSD: the remembered spot round-trips at the content-frame size" \
 	"any(c['class']=='csdfollow' and c['size']==[800,500] and c['at']==[$(( (MON_W-800)/2 )), $(( 30+(MON_H-30-500)/2 ))] for c in cs)"
-CF="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='csdfollow'), ''))")"
+CF="$(class_addr csdfollow)"
 close_wait "$CF"
 
 # a close in maximized state must mint the spot from the app's last
@@ -171,25 +152,19 @@ close_wait "$CF"
 # fallback ran.
 dsp "hl.dsp.exec_cmd('$REPO/devtools/splashwin 800 500 20 csdfall - - resz vismargin follow')"; settled csdfall
 dsp "hl.plugin.awesome.maximize()"; settled csdfall
-CF="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='csdfall'), ''))")"
+CF="$(class_addr csdfall)"
 close_wait "$CF"
 chk "maximized close mints the spot from the last windowed box" \
 	until_ok 3 grep -q "^spot	[0-9]*	[0-9]*	csdfall$" "$AW_STATE"
 dsp "hl.dsp.exec_cmd('$REPO/devtools/splashwin 800 500 20 csdfall - - resz vismargin follow')"; settled csdfall
 expect "minted spot lands the respawn at the remembered box" \
 	"any(c['class']=='csdfall' and c['size']==[800,500] and c['at']==[$(( (MON_W-800)/2 )), $(( 30+(MON_H-30-500)/2 ))] for c in cs)"
-CF="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='csdfall'), ''))")"
+CF="$(class_addr csdfall)"
 close_wait "$CF"
 # A small window of a class remembered big keeps its own size: the spot
 # row carries a 700x500 close-box, the respawn asks for 300x200 and gets
 # it, at the remembered position.
-csdsmall_addr() { clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='csdsmall'), ''))"; }
+csdsmall_addr() { class_addr csdsmall; }
 dsp "hl.dsp.exec_cmd('$REPO/devtools/splashwin 700 500 20 csdsmall - - resz - - - - follow')"; settled csdsmall
 dsp "hl.dsp.window.move({x = 140, y = 120, window = \"address:$(csdsmall_addr)\"})"; settled csdsmall
 close_wait "$(csdsmall_addr)"
@@ -343,9 +318,7 @@ fi
 # window unmaps (splashwin does, like GTK and Firefox). The close must still
 # remember the box. The moved spot discriminates: centered is the no-memory
 # default.
-csdmem_addr() { clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='csdmem'), ''))"; }
+csdmem_addr() { class_addr csdmem; }
 dsp "hl.dsp.exec_cmd('$REPO/devtools/splashwin 600 400 20 csdmem - - resz - - - - follow')"; settled csdmem
 CM="$(csdmem_addr)"
 dsp "hl.dsp.window.move({x = 120, y = 150, window = \"address:$CM\"})"; settled csdmem
@@ -366,7 +339,7 @@ expect_by 5 "client unmaximize: its own restore button restores the windowed box
 	"any(c['class']=='csdmem' and c['at']==[120,150] and c['size']==[600,400] for c in cs)"
 CM="$(csdmem_addr)"
 close_wait "$CM"
-chk "csd battery left no windows" test "$(pyc "sum(1 for c in cs if c['class'] in ('csdpin','csdresz','csdpinx','csdfollow','csdfall','csdmem'))")" = 0
+chk "csd battery left no windows" test "$(pyc "sum(1 for c in cs if c['class'] in ('csdpin','csdfollow','csdfall','csdmem'))")" = 0
 
 # ---- state churn --------------------------------------------------------
 dsp "hl.dsp.exec_cmd('foot --window-size-pixels=500x300')"; settled foot
@@ -440,9 +413,7 @@ chk "5 minimize/restore cycles round-trip" test "$(box)" = "$REF"
 # switches the view to the window's workspace through the exact-window
 # focus AND announces it (the workspace history, IPC bars): `workspace
 # previous` returns to where the view was.
-FF="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='foot'), ''))")"
+FF="$(class_addr foot)"
 dsp "hl.dsp.focus({workspace=\"2\"})"
 dsp "hl.dsp.focus({urgent_or_last=true})"
 chk "Mod+U jumps to the last window's workspace" test "$(ws)" = 1

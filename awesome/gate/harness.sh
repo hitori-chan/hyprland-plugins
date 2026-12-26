@@ -50,7 +50,7 @@ isolation_verify_nested() { # <pid>: its parent display must be the private host
 	fi
 }
 isolation_check() {
-	[[ -n "$LIVE_SIG" ]] || { ok "isolation: no live session to compare (not run inside one)"; return 0; }
+	[[ -n "$LIVE_SIG" ]] || { skip "isolation: no live session to compare (not run inside one)"; return 0; }
 	local now leaked
 	now="$(live_read monitors all -j 2>/dev/null | python3 -c 'import json,sys;print(" ".join(sorted(m["name"] for m in json.load(sys.stdin))))' 2>/dev/null)"
 	leaked="$(live_read clients -j 2>/dev/null | python3 -c 'import json,sys;print(" ".join(c["class"] for c in json.load(sys.stdin) if c["class"] in ("aquamarine","labwc")))' 2>/dev/null)"
@@ -594,7 +594,6 @@ launch_nested() {
 		[[ $n == 3 ]] && return 1
 		_harness_launch && _harness_verify || return 1
 		sig="$(cat "$HARNESS/nested.sig" 2>/dev/null)"
-		sleep 2
 	done
 	return 0
 }
@@ -687,6 +686,6 @@ write_stress_cfg() {
 		echo 'hl.permission(".*grim$", "screencopy", "allow")'
 		echo 'hl.permission(".*sharehold$", "screencopy", "allow")'
 		awk '{ print } /misc = \{/ { print "\t\tdisable_watchdog_warning = 1," }' "$GATE_DIR/nested.lua"
-		echo 'hl.window_rule({ match = { class = "foot|mpv|corpseA|corpseB|tuckmax|tuckfloat|tuckfs|csdfollow|csdfall|csdmem|csdsmall|exitfoot|w1base|w1over|w1gone|w1prev|w2max|w3a|w3b|w3c|w3d|snapw|glassprobe|glasswhite|shadowa" }, float = true })'
+		echo 'hl.window_rule({ match = { class = "foot|corpseA|corpseB|tuckmax|tuckfloat|tuckfs|csdfollow|csdfall|csdmem|csdsmall|exitfoot|w1base|w1over|w1gone|w1prev|w2max|w3a|w3b|w3c|w3d|snapw|glassprobe|glasswhite|shadowa" }, float = true })'
 	} > "$CFG"
 }

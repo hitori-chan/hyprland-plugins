@@ -4,7 +4,7 @@
 # The plugin's behavioral contract: the scenario batteries run in this
 # shell and share one validated nested target and fixture state.
 # The operational core is harness.sh (launch/teardown/retarget/capture/
-# coredumps + the monolith's store fixtures and config writer); the input
+# exit checks + the monolith's store fixtures and config writer); the input
 # fixtures it drives (vptr, vkbd, cliphold, ...) are the shared devtools/.
 set -u
 

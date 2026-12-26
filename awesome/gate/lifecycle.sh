@@ -52,9 +52,7 @@ dsp "hl.plugin.awesome.maximize()"; settled tuckmax
 dsp "hl.dsp.exec_cmd('foot -a tuckfloat')"; settled tuckfloat
 dsp "hl.dsp.window.move({x=500, y=300})"; dsp "hl.dsp.window.resize({x=500, y=300})"; settled tuckfloat
 dsp "hl.dsp.exec_cmd('foot -a tuckfs -F')"; settled tuckfs
-TF="$(clients | python3 -c "
-import json,sys
-print(next(c['address'] for c in json.load(sys.stdin) if c['class']=='tuckfloat'))")"
+TF="$(class_addr tuckfloat)"
 V="$(clients | python3 -c "
 import json,sys
 print(next(c['address'] for c in json.load(sys.stdin) if c['fullscreen']==2))")"
@@ -124,23 +122,10 @@ chk "teardown: the monolith owns an active sound helper" test -s "$STATE/hang-so
 # state flush.
 dsp "hl.dsp.exec_cmd('foot -a exitfoot --window-size-pixels=400x300')"
 settled exitfoot
-EF="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='exitfoot'), ''))")"
+EF="$(class_addr exitfoot)"
 dsp "hl.dsp.window.move({x = 140, y = 160, window = \"address:$EF\"})"; settled exitfoot
-NESTED_PID="$(validated_nested_pid 2>/dev/null)"
-chk "teardown: nested compositor pid is known" test -n "$NESTED_PID"
+# active helpers must not block the exit: kill_nested fails a hang or a crash (nested_exit_check)
 kill_nested
-for _ in $(seq 1 30); do
-	! kill -0 "$NESTED_PID" 2>/dev/null && break
-	sleep 0.1
-done
-if [[ -n "$NESTED_PID" ]] && ! kill -0 "$NESTED_PID" 2>/dev/null; then
-	ok "teardown: active helpers do not block compositor exit"
-else
-	bad "teardown: active helpers do not block compositor exit"
-	[[ -n "$NESTED_PID" ]] && kill -KILL "$NESTED_PID" 2>/dev/null || true
-fi
 chk "teardown: a window open at exit leaves its spot" grep -q "^spot	140	160	exitfoot$" "$AW_STATE"
 battery_end "$BATTERY_NAME"
 cleanup_harness

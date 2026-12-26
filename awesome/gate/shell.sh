@@ -10,12 +10,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 # never paints in the frame that creates a texture); a capture that lands
 # mid-warm counts the absent glyphs. Wait for the strip to actually draw —
 # bounded, so a strip that never draws still fails the check below.
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-	if capture_nested "$STATE/strip-base.png" && strip_drawn "$STATE/strip-base.png"; then
-		break
-	fi
-	sleep 0.5
-done
+shot_until 5 "$STATE/strip-base.png" strip_drawn "$STATE/strip-base.png"
 # one reading for the log either way: a failed canary says how much of the
 # strip drew (0 = nothing; a theme or face change moves the count)
 echo "shell: strip bright=$(bar_bright "$STATE/strip-base.png") bell=$(bell_x "$STATE/strip-base.png")" >&2
@@ -118,9 +113,7 @@ task_lifted() { (($(accent_px "$1" 280 900) <= 2 && $(lifted_px "$1" 280 900) > 
 chk "shell: hovering the focused task lifts its accent" \
 	shot_until 3 "$STATE/strip-task-hover.png" task_lifted "$STATE/strip-task-hover.png"
 printf 'move 900 500\nsleep 60\n' | vp; settle
-FT="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='foot'), ''))")"
+FT="$(class_addr foot)"
 close_wait "$FT"
 chk "shell: the chip leaves with the window" \
 	shot_until 3 "$STATE/strip-task-gone.png" band_under "$STATE/strip-task-gone.png" $((TASKBAND0 + 101))
@@ -420,9 +413,7 @@ hq eval 'hl.config({ plugin = { awesome = { shell = { clock_format = "%a %b %-d 
 until_ok 3 clock_back
 # the clicks over the bare desktop: a tray menu is measured below the strip,
 # where the probe's window would read as one (the right slot's cells stay)
-CP="$(clients | python3 -c "
-import json,sys
-print(next((c['address'] for c in json.load(sys.stdin) if c['class']=='cellsprobe'), ''))")"
+CP="$(class_addr cellsprobe)"
 close_wait "$CP"
 # a crowded strip (shell/tasklist.cpp): a wide clock leaves the tasks about
 # 120 px and six share it. A cell under 26 px is its icon alone, inside the

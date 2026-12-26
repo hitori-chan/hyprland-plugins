@@ -296,9 +296,6 @@ def run(y, step):
 print(run(ys[0], 1), run(ys[-1], -1))
 PY
 }
-# srow <row> <separators above>: a shell menu row's center y (shell.hpp:
-# rows 28 from y 37, separators 9)
-srow() { echo $((37 + 14 + 28 * $1 + 9 * $2)); }
 # bell_cx: the bell's cell center, from the gate's cell map (where a press
 # lands; bell_x checks where the glyph draws)
 bell_cx() { hq awesome cells | awk '$1 == "bell" { print int(($2 + $3) / 2); exit }'; }

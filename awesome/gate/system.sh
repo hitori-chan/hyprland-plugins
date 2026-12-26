@@ -25,8 +25,7 @@ flood_stopped() { # the reader closed the pipe, or killed the producer
 	[[ "$pid" =~ ^[1-9][0-9]*$ ]] && ! kill -0 "$pid" 2>/dev/null
 }
 chk "system: flood readback stops the producer at the retained-output cap" flood_stopped
-chk "system: flood readback emits no guessed feedback" test "$(st)" = "center:0 live:0 dnd:0"
-chk "system: flood leaves the nested compositor responsive" hq_matches '^center:0 live:0 dnd:0$' awesome state
+chk "system: flood readback emits no guessed feedback, the nested still answering" test "$(st)" = "center:0 live:0 dnd:0"
 rm -f "$STATE/flood-wpctl" "$STATE/flood-wpctl.closed" "$STATE/flood-wpctl.pid"
 
 : > "$STATE/wpctl.log"
