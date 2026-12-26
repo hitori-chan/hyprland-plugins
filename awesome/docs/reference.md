@@ -89,7 +89,7 @@ Colours marked Frost default to the Frost palette
 | `col_dot` | Frost | the bell's dot |
 | `col_empty` | Frost | empty tags, minimized tasks, disabled rows |
 | `col_urgent` | Frost | urgent tags and tasks |
-| `col_charging` | Frost | the battery charging, or held at its charge limit |
+| `col_charging` | Frost | the battery on power: charging, plugged in, or held at its charge limit |
 | `col_low` | Frost | the battery at 20 % or below |
 | `col_powersave` | Frost | the battery in power save |
 

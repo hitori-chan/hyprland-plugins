@@ -104,10 +104,11 @@ only echoes it ([one home per option](design.md#one-home-per-option)).
 
 ### Battery
 
-A 24 x 13 body filled to the level, the number inside. White normally,
-red at ≤ 20 %, green charging (a bolt) or held at the charge limit (a
-shield), yellow in power save (a plus); `?` when unknown. Hidden without
-a battery.
+A 24 x 13 body filled to the level, the number inside. White on
+battery, red at ≤ 20 %; green on power: charging (a bolt), plugged in
+but full or not charging (a plug), held at the charge limit (a shield);
+yellow in power save (a plus); `?` when unknown. Hidden without a
+battery.
 
 The udev packs read as one (a dual-pack laptop); USB-C and headset
 batteries are ignored. Packs are read at load, then by a helper on each

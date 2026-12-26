@@ -1,5 +1,5 @@
 // The battery's display state, pure: the attribution ladder and its colour
-// (charging green, power save yellow, low red), and the note the pill shows
+// (on power green, power save yellow, low red), and the note the pill shows
 // under the pointer. Its drawing is shell/battery_pill.hpp.
 #pragma once
 
@@ -16,6 +16,7 @@ namespace Awesome::Shell::Battery {
         Defender,
         PowerSave,
         Unknown,
+        Plugged, // on the cable, not taking charge: full, or the firmware holding
     };
 
     enum class eColor : uint8_t {
@@ -44,8 +45,8 @@ namespace Awesome::Shell::Battery {
     }
 
     // The attribution ladder: unknown state wins, and the selected
-    // attribution owns the color.
-    constexpr SVisualState visualState(int level, bool unknown, bool powerSave, bool defender, bool charging) {
+    // attribution owns the color. The bolt only while charge goes in.
+    constexpr SVisualState visualState(int level, bool unknown, bool powerSave, bool defender, bool charging, bool plugged) {
         eAttribution attribution = eAttribution::None;
         if (unknown)
             attribution = eAttribution::Unknown;
@@ -55,9 +56,11 @@ namespace Awesome::Shell::Battery {
             attribution = eAttribution::Defender;
         else if (charging)
             attribution = eAttribution::Charging;
+        else if (plugged)
+            attribution = eAttribution::Plugged;
 
         eColor color = eColor::None;
-        if (attribution == eAttribution::Charging || attribution == eAttribution::Defender)
+        if (attribution == eAttribution::Charging || attribution == eAttribution::Defender || attribution == eAttribution::Plugged)
             color = eColor::Active;
         else if (attribution == eAttribution::PowerSave)
             color = eColor::Warning;

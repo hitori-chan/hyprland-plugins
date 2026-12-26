@@ -57,7 +57,7 @@ namespace Awesome {
         {"plugin:awesome:shell:col_dot", "the bell's dot: cards the center has not shown", Kind::Color, 0, 0, {}, Theme::DOT},
         {"plugin:awesome:shell:col_empty", "empty tags, minimized tasks, disabled rows", Kind::Color, 0, 0, {}, Theme::DIM},
         {"plugin:awesome:shell:col_urgent", "urgent tags and tasks (text)", Kind::Color, 0, 0, {}, Theme::URGENT},
-        {"plugin:awesome:shell:col_charging", "battery fill charging/defender", Kind::Color, 0, 0, {}, Theme::CHARGING},
+        {"plugin:awesome:shell:col_charging", "battery fill on power: charging, plugged, defender", Kind::Color, 0, 0, {}, Theme::CHARGING},
         {"plugin:awesome:shell:col_low", "battery low", Kind::Color, 0, 0, {}, Theme::URGENT},
         {"plugin:awesome:shell:col_powersave", "battery fill power save", Kind::Color, 0, 0, {}, Theme::SAVER},
         {"plugin:awesome:notify:font", "font family", Kind::String, 0, 0, Theme::FONT},

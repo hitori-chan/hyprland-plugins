@@ -14,6 +14,7 @@ namespace Awesome::Shell {
 
     static int         batteryPercent  = -1;    // -1 = unknown level; batteryDirs decides whether the widget exists
     static bool        batteryPlugged  = false; // known external-power status, never inferred from Unknown
+    static bool        batteryCharging = false; // plugged and taking charge: the bolt
     static bool        batteryDefend   = false; // plugged but held at the charge limit
     static bool        batterySave     = false; // explicit power-profiles-daemon power-saver state
     static bool        batteryUnknown  = false; // the question attribution; higher priority than every other state
@@ -299,7 +300,7 @@ namespace Awesome::Shell {
     namespace Battery {
         bool refresh() {
             int  pc      = -1;
-            bool plugged = false, defend = false, unknown = false;
+            bool plugged = false, charging = false, defend = false, unknown = false;
             batteryStatus.clear();
             if (!batteryDirs.empty()) {
                 // the packs as ONE battery, upower's display device: the
@@ -370,16 +371,18 @@ namespace Awesome::Shell {
                     anyHolding                      ? "Not charging" :
                                                       "Unknown";
                 plugged       = statusIsPlugged(status);
+                charging      = status == "Charging";
                 defend        = defend && status == "Not charging";
                 batteryStatus = status;
                 unknown       = pc < 0 || status == "Unknown";
                 const bool ENERGY = allEnergy && allPower && eFull > 0, CHARGE = !ENERGY && allCharge && allCurrent && cFull > 0;
                 sampleRate(status, ENERGY ? (double)pNow : CHARGE ? (double)iNow : 0, ENERGY ? (double)eNow : (double)cNow, ENERGY ? (double)eFull : (double)cFull, limit);
             }
-            if (batteryPercent == pc && batteryPlugged == plugged && batteryDefend == defend && batteryUnknown == unknown)
+            if (batteryPercent == pc && batteryPlugged == plugged && batteryCharging == charging && batteryDefend == defend && batteryUnknown == unknown)
                 return false;
             batteryPercent  = pc;
             batteryPlugged  = plugged;
+            batteryCharging = charging;
             batteryDefend   = defend;
             batteryUnknown  = unknown;
             return true;
@@ -596,7 +599,7 @@ namespace Awesome::Shell {
             g_udev       = nullptr;
             pillCache.clear();
             batteryPercent = -1;
-            batteryPlugged = batteryDefend = batterySave = batteryUnknown = false;
+            batteryPlugged = batteryCharging = batteryDefend = batterySave = batteryUnknown = false;
             batteryDirs.clear();
             batteryStatus.clear();
             alertLastStatus.clear();
@@ -651,7 +654,7 @@ namespace Awesome::Shell {
 
         void renderNote(const SPaint& P) {
             if (P.warm) {
-                const auto STATE = visualState(batteryPercent, batteryUnknown, batterySave, batteryDefend, batteryPlugged);
+                const auto STATE = visualState(batteryPercent, batteryUnknown, batterySave, batteryDefend, batteryCharging, batteryPlugged);
                 const auto POWER = batteryStatus == "Charging" ? ePower::CHARGING :
                     batteryStatus == "Full" || (batteryPlugged && batteryPercent >= 100) ? ePower::FULL :
                     batteryPlugged                                                        ? ePower::HOLDING :
@@ -694,7 +697,7 @@ namespace Awesome::Shell {
                 if (!hasBattery())
                     return 0; // no system pack: hidden
                 const int  H     = bodyPx(P);
-                const auto STATE = Battery::visualState(batteryPercent, batteryUnknown, batterySave, batteryDefend, batteryPlugged);
+                const auto STATE = Battery::visualState(batteryPercent, batteryUnknown, batterySave, batteryDefend, batteryCharging, batteryPlugged);
                 const CHyprColor FILL = STATE.color == Battery::eColor::Active ? color(cfg().getColor("plugin:awesome:shell:col_charging")) :
                     STATE.color == Battery::eColor::Warning                    ? color(cfg().getColor("plugin:awesome:shell:col_powersave")) :
                     STATE.color == Battery::eColor::Error                      ? color(cfg().getColor("plugin:awesome:shell:col_low")) :

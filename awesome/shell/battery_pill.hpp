@@ -44,7 +44,8 @@ namespace Awesome::Shell::Battery {
     constexpr double attributionWidth(eAttribution a) {
         switch (a) {
             case eAttribution::Charging:
-            case eAttribution::Defender: return 8.0;
+            case eAttribution::Defender:
+            case eAttribution::Plugged: return 8.0;
             case eAttribution::PowerSave: return 8.5;
             case eAttribution::Unknown: return 6.0;
             case eAttribution::None: return 0.0;
@@ -54,7 +55,8 @@ namespace Awesome::Shell::Battery {
     constexpr double attributionHeight(eAttribution a) {
         switch (a) {
             case eAttribution::Charging:
-            case eAttribution::Defender: return 9.0;
+            case eAttribution::Defender:
+            case eAttribution::Plugged: return 9.0;
             case eAttribution::PowerSave: return 8.5;
             case eAttribution::Unknown: return 10.0;
             case eAttribution::None: return 0.0;
@@ -99,7 +101,7 @@ namespace Awesome::Shell::Battery {
 
         // BatteryGlyph's digits 0-9 (w, h, path), its cap and its attribution
         // glyphs (the bolt, the charge-limit shield, the power-save plus, the
-        // question), verbatim
+        // question), verbatim; the plug is ours, in the bolt's box
         inline constexpr SPathGlyph DIGITS[10] = {
             {7.07, 9.01,
              "M3.578,9.01C2.502,9.01 1.636,8.598 0.98,7.774C0.328,6.95 0.002,5.858 0.002,4.498C0.002,3.138 0.328,2.048 0.98,1.228C1.636,0.408 2.502,-0.002 3.578,-0.002C4.662,-0.002 "
@@ -201,6 +203,11 @@ namespace Awesome::Shell::Battery {
             8.0, 9.0,
             "M7.672,3.375L4.302,3.375L5.038,0.563C5.113,0.281 4.91,0 4.633,0C4.515,0 4.398,0.056 4.324,0.146L0.09,5.051C-0.102,5.276 0.047,5.625 "
             "0.335,5.625L3.705,5.625L2.969,8.438C2.895,8.719 3.097,9 3.374,9C3.492,9 3.609,8.944 3.684,8.854L7.917,3.949C8.109,3.724 7.96,3.375 7.672,3.375Z"};
+        inline constexpr SPathGlyph PLUG{
+            8.0, 9.0,
+            "M1.8,0.6C1.8,0.269 2.069,0 2.4,0C2.731,0 3,0.269 3,0.6L3,2.4L5,2.4L5,0.6C5,0.269 5.269,0 5.6,0C5.931,0 6.2,0.269 6.2,0.6L6.2,2.4L6.9,2.4C7.231,2.4 "
+            "7.5,2.669 7.5,3L7.5,4C7.5,5.35 6.55,6.35 4.6,6.6L4.6,8.4C4.6,8.731 4.331,9 4,9C3.669,9 3.4,8.731 3.4,8.4L3.4,6.6C1.45,6.35 0.5,5.35 0.5,4L0.5,3C0.5,2.669 "
+            "0.769,2.4 1.1,2.4L1.8,2.4Z"};
         inline constexpr SPathGlyph CAP{1.5, 6.03,
                                          "M0.3333,-0.0037L0,-0.0037L0,6.0234L0.3333,6.0234C0.9777,6.0234 1.5,5.5011 1.5,4.8567L1.5,1.163C1.5,0.5187 0.9777,-0.0037 0.3333,-0.0037Z"};
         inline constexpr SPathGlyph DEFEND{
@@ -282,6 +289,7 @@ namespace Awesome::Shell::Battery {
         inline const SPathGlyph* attributionGlyph(eAttribution a) {
             switch (a) {
                 case eAttribution::Charging: return &BOLT;
+                case eAttribution::Plugged: return &PLUG;
                 case eAttribution::Defender: return &DEFEND;
                 case eAttribution::PowerSave: return &PLUS;
                 case eAttribution::Unknown: return &QUESTION;

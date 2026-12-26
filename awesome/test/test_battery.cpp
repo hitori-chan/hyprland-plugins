@@ -58,6 +58,22 @@ bool test_battery() {
         cairo_surface_destroy(S);
     }
     {
+        // plugged, not charging: the plug in the bolt's place, its prongs apart
+        auto* S = pill(99, eAttribution::Plugged, {0.2, 0.8, 0.35, 1});
+        ok &= AW_CHECK(cairo_image_surface_get_width(S) == 30);
+        ok &= AW_CHECK(at(S, 24, 3).a == 255 && at(S, 27, 3).a == 255); // the prongs
+        ok &= AW_CHECK(at(S, 25, 3).a < 64 && at(S, 26, 3).a < 64);     // the gap between them
+        ok &= AW_CHECK(at(S, 28, 5).a == 255);                          // the body
+        ok &= AW_CHECK(at(S, 25, 9).a > 100 && at(S, 26, 9).a > 100);   // the cord
+        cairo_surface_destroy(S);
+    }
+    // the bolt only while charge goes in; every plugged state is green
+    ok &= AW_CHECK(visualState(80, false, false, false, true, true).attribution == eAttribution::Charging);
+    ok &= AW_CHECK(visualState(99, false, false, false, false, true).attribution == eAttribution::Plugged);
+    ok &= AW_CHECK(visualState(99, false, false, false, false, true).color == eColor::Active);
+    ok &= AW_CHECK(visualState(80, false, false, true, false, true).attribution == eAttribution::Defender);
+    ok &= AW_CHECK(visualState(15, false, false, false, false, false).color == eColor::Error);
+    {
         // full: the whole body and the cap take the fill
         auto* S = pill(100, eAttribution::None, {1, 0, 0, 1});
         ok &= AW_CHECK(at(S, 22, 6).r == 255 && at(S, 22, 6).g == 0);
