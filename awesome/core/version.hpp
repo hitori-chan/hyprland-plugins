@@ -5,5 +5,5 @@
 namespace Awesome {
     inline constexpr const char* NAME    = "awesome";
     inline constexpr const char* AUTHOR  = "hitori";
-    inline constexpr const char* VERSION = "4.5.5";
+    inline constexpr const char* VERSION = "4.5.6";
 }
