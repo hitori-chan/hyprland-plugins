@@ -74,7 +74,7 @@ namespace Awesome::Shell {
                 for (const auto& [SEQ, W] : *F.tasks) {
                     const CBox CELL{x, box.y + (P.h - ROW_H) / 2, ITEMW, ROW_H};
                     // focus is accent text at medium, urgent red text — never
-                    // a fill. Minimized wins over focus: a minimized window is
+                    // a fill while a title shows. Minimized wins over focus: a minimized window is
                     // never truly focused, but the compositor's focus fallback
                     // can leave focus on a hidden one — it must still read
                     // muted. A hovered task's text lifts a step (dim -> quiet
@@ -94,6 +94,13 @@ namespace Awesome::Shell {
                         return hover ? F.fg : QUIET;
                     };
                     const bool HOVER = barHover.widget == this && barHover.window == W.get() && barHover.mon == P.mon->m_id;
+
+                    // an icon alone has no text to carry focus or urgency: it
+                    // stands on the viewed tag's flat cell (awesome's
+                    // bg_focus), an urgent one on that cell in faint red
+                    // (bg_urgent)
+                    if (!TITLED && (FOCUS || URGENT))
+                        P.rect(CBox{x, box.y, ITEMW, P.h}, FOCUS ? Awesome::tCell() : F.urgentFg.modifyA(0.2f));
 
                     // [10][icon 16][8][title][10]; a minimized task's icon fades with its text
                     const double S = TITLED ? ICON : std::min(ICON, ITEMW);

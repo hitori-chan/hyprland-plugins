@@ -37,10 +37,12 @@ Hover lifts the text a step.
 ### Tasks
 
 A 16 px icon (an app without one wears the cards' generic mark) and the
-title per window, in arrival order; ⌃ marks pinned, + maximized. Focused is accent text, urgent red, minimized dim with a
-half-strength icon. A crowded strip narrows the 4 px gaps first; a cell
-under 60 px has no room for a title and shows its icon alone, centered,
-shrunk to the cell when narrower.
+title per window, in arrival order; ⌃ marks pinned, + maximized. Focused
+is accent text, urgent red, minimized dim with a half-strength icon. A
+crowded strip narrows the 4 px gaps first; a cell under 60 px has no
+room for a title and shows its icon alone, centered, shrunk to the cell
+when narrower; focused, it stands on the viewed tag's flat cell, urgent
+on a faint red one.
 
 | Input | Action (awesome's tasklist buttons) |
 |---|---|

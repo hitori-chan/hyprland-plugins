@@ -479,7 +479,40 @@ ICON2="$(icon_cells "$STATE/tasks-crowded.png" | grep -oE ' 2:[0-9]+' | cut -d: 
 click "${ICON2:-0}" 13 272
 active_addr() { hq activewindow -j | python3 -c 'import json,sys; print(json.load(sys.stdin).get("address", ""))'; }
 chk "tasks: a click on the third task's icon focuses that window" until_is 3 "${FC[2]}" active_addr
+# an icon alone carries focus and urgency on a ground (shell/tasklist.cpp):
+# the focused cell on the flat white cell, an urgent one on faint red, the
+# rest bare. Read above and below the icon at each cell's middle, against
+# the empty strip: per cell w (white), r (red) or - (bare).
+grounds() {
+	python3 - "$STATE/tasks-empty.png" "$1" "$(hq awesome cells | awk '$1 == "task" { print $2, $3 }')" <<'PY'
+import sys
+from PIL import Image
+ref = Image.open(sys.argv[1]).convert('RGB').load()
+px = Image.open(sys.argv[2]).convert('RGB').load()
+out = ''
+for l in sys.argv[3].splitlines():
+    a, b = map(int, l.split())
+    lit = [px[x, y] for x in range((a + b) // 2 - 2, (a + b) // 2 + 3) for y in (1, 2, 3, 24, 25, 26)
+           if max(abs(p - q) for p, q in zip(px[x, y], ref[x, y])) > 12]
+    out += '-' if len(lit) < 20 else 'r' if sum(p[0] - max(p[1], p[2]) > 12 for p in lit) >= 20 else 'w'
+print(out)
+PY
+}
+grounds_are() { [[ "$(grounds "$STATE/tasks-grounds.png")" == "$1" ]]; }
+chk "tasks: the focused icon alone stands on the flat cell, the rest bare" \
+	shot_until 3 "$STATE/tasks-grounds.png" grounds_are --w---
+exec {ASKFD}> >(WAYLAND_DISPLAY="$WL" "$REPO/devtools/askwin" askground >"$STATE/askground.log" 2>&1)
+wait_class askground
+dsp "hl.dsp.focus({window=\"address:${FC[2]}\"})"
+until_is 3 "${FC[2]}" active_addr
+echo ask >&"$ASKFD"
+chk "tasks: an urgent icon alone stands on faint red" \
+	shot_until 3 "$STATE/tasks-grounds.png" grounds_are --w---r
+echo "tasks: grounds '$(grounds "$STATE/tasks-grounds.png")'" >&2
+exec {ASKFD}>&-
 for a in "${FC[@]}"; do close_wait "$a"; done
+askground_gone() { ! clients | grep -q '"askground"'; }
+until_ok 5 askground_gone
 set_clock ""
 until_ok 3 clock_back
 if system_battery; then
