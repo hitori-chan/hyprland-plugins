@@ -10,14 +10,14 @@ authors = ["hitori"]
 
 [awesome]
 description = "the awesome shell as one native plugin: bar, windows, notifications, system"
-version     = "4.5.4"
+version     = "4.5.5"
 authors     = ["hitori"]
 output      = "awesome/awesome.so"
 build       = ["make -C awesome all"]
 
 [click]
 description = "click, scroll, drag or pinch inside a window without the user's pointer"
-version     = "3.0.1"
+version     = "4.0.0"
 authors     = ["hitori"]
 output      = "click/click.so"
 build       = ["make -C click all"]

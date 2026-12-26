@@ -45,7 +45,7 @@ namespace Click {
 
     inline constexpr const char* NAME    = "click";
     inline constexpr const char* AUTHOR  = "hitori";
-    inline constexpr const char* VERSION = "3.0.1"; // lockstep with hyprpm.toml's [click]
+    inline constexpr const char* VERSION = "4.0.0"; // lockstep with hyprpm.toml's [click]
 
     constexpr int                MAX_CLICKS = 3;
     constexpr int                MAX_STEPS  = 20;
