@@ -317,23 +317,18 @@ namespace Awesome::Notify::Bus {
     }
 
     static void onNotify(sdbus::MethodCall call) {
-        std::string                           appName, appIcon, summary, body;
-        uint32_t                              replacesId    = 0;
-        int32_t                               expireTimeout = -1;
-        std::vector<std::string>              actions;
-        std::map<std::string, sdbus::Variant> hints;
-        std::optional<Parse::ImageData>       image;
+        Model::SArrival a;
         int                                   imageAt     = 3; // the best name read so far
         size_t                                budget      = MAX_WALKED;
         size_t                                swappedLeft = MAX_SWAPPED_IMAGE_BYTES;
-        call >> appName >> replacesId >> appIcon >> summary >> body;
+        call >> a.appName >> a.replacesId >> a.appIcon >> a.summary >> a.body;
         call.enterContainer("s");
         while (!call.isAtEnd(false))
-            if (actions.size() < MAX_ACTION_STRINGS) {
+            if (a.actions.size() < MAX_ACTION_STRINGS) {
                 charge(budget);
-                std::string a;
-                call >> a;
-                actions.push_back(std::move(a));
+                std::string s;
+                call >> s;
+                a.actions.push_back(std::move(s));
             } else
                 skipOne(call, budget);
         call.exitContainer();
@@ -346,23 +341,24 @@ namespace Awesome::Notify::Bus {
             const std::string_view SIG{CONTENTS ? CONTENTS : ""};
             if (const int RANK = imageRank(key); RANK >= 0 && SIG == "(iiibiiay)") {
                 if (auto d = readImage(call, RANK < imageAt, swappedLeft)) {
-                    image   = std::move(d);
+                    a.image = std::move(d);
                     imageAt = RANK;
                 }
-            } else if (hints.size() < MAX_HINTS && basicType(SIG)) {
+            } else if (a.hints.size() < MAX_HINTS && basicType(SIG)) {
                 sdbus::Variant v;
                 call >> v;
-                hints.emplace(std::move(key), std::move(v)); // a repeated key keeps its first, as the typed read did
+                a.hints.emplace(std::move(key), std::move(v)); // a repeated key keeps its first, as the typed read did
             } else
                 skipOne(call, budget);
             call.exitDictEntry();
         }
         call.clearFlags();
         call.exitContainer();
-        call >> expireTimeout;
+        call >> a.expireTimeout;
 
         const char* SENDER = call.getSender();
-        const auto  ID     = Model::arrive(appName, replacesId, appIcon, summary, body, SENDER ? SENDER : "", actions, hints, expireTimeout, std::move(image));
+        a.sender           = SENDER ? SENDER : "";
+        const auto  ID     = Model::arrive(std::move(a));
         auto        reply  = call.createReply();
         reply << ID;
         reply.send();

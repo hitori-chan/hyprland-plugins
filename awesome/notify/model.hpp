@@ -309,15 +309,24 @@ namespace Awesome::Notify {
         // non-critical transient card (the spec's "bypass persistence")
         bool       offShade(const SP<SNotif>& n);
 
-        // a Notify payload becomes (or refreshes) a card; returns the id the
-        // sender gets: the card's, or a chat message's own
-        // `osd`: an in-process post (postCard) — only those may pin a fresh
-        // id in the OSD band; no wire hint grants it
-        // `image`: the payload's image-data, read apart from the hints (the
-        // bus reader takes it out of the message in one block)
-        uint32_t arrive(const std::string& appName, uint32_t replacesId, const std::string& appIcon, const std::string& summary, const std::string& body,
-                        const std::string& sender, const std::vector<std::string>& actions, const std::map<std::string, sdbus::Variant>& hints, int32_t expireTimeout,
-                        std::optional<Parse::ImageData> image = std::nullopt, bool osd = false);
+        // one Notify payload, as the bus reader (or postCard) hands it over
+        struct SArrival {
+            std::string                           appName, appIcon, summary, body;
+            std::string                           sender; // the bus's unique name; "" in-process
+            uint32_t                              replacesId = 0;
+            std::vector<std::string>              actions;
+            std::map<std::string, sdbus::Variant> hints;
+            int32_t                               expireTimeout = -1;
+            // the image-data, read apart from the hints (the bus reader takes
+            // it out of the message in one block)
+            std::optional<Parse::ImageData> image;
+            // an in-process post (postCard): only those may pin a fresh id in
+            // the OSD band; no wire hint grants it
+            bool osd = false;
+        };
+        // a payload becomes (or refreshes) a card; returns the id the sender
+        // gets: the card's, or a chat message's own
+        uint32_t arrive(SArrival a);
 
         // In-process card posting (the system module's feedback: audio,
         // pad; the shell's battery alerts): a function call, no bus. The id

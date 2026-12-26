@@ -329,8 +329,14 @@ namespace Awesome::Notify {
             // a capsule below critical draws its glyph, never an icon (and
             // never reaches the shade): no theme lookup for it
             const bool  GLYPH_ONLY = c.glyph != Glyph::eGlyph::NONE && c.urgency < 2;
-            const auto ID = arrive("osd", c.id, c.icon && !GLYPH_ONLY ? c.icon : "", c.summary ? c.summary : "", c.body ? c.body : "", "", {}, hints, c.expireTimeout, std::nullopt,
-                                   c.osd || inOsdBand(c.id));
+            const auto ID = arrive(SArrival{.appName       = "osd",
+                                            .appIcon       = c.icon && !GLYPH_ONLY ? c.icon : "",
+                                            .summary       = c.summary ? c.summary : "",
+                                            .body          = c.body ? c.body : "",
+                                            .replacesId    = c.id,
+                                            .hints         = std::move(hints),
+                                            .expireTimeout = c.expireTimeout,
+                                            .osd           = c.osd || inOsdBand(c.id)});
             // the capsule face rides the card; the warm this arrival armed
             // has not run yet
             if (const auto N = byId(ID)) {
@@ -830,55 +836,28 @@ namespace Awesome::Notify {
             return id;
         }
 
-        uint32_t arrive(const std::string& appName, uint32_t replacesId, const std::string& appIcon, const std::string& summary, const std::string& body,
-                        const std::string& sender, const std::vector<std::string>& actions, const std::map<std::string, sdbus::Variant>& hints, int32_t expireTimeout,
-                        std::optional<Parse::ImageData> image, bool osd) {
-            uint32_t id = replacesId;
+        // The payload's strings, capped (the MAX_*_BYTES above), and its typed
+        // hints, read once: the merge decision needs the grouping key and
+        // the conversation hints before there is a card to hang them on.
+        // nullopt = absent (or unparseable), and "sent but empty" stays
+        // distinct — a replace that clears a conversation-id must tear the
+        // conversation state down.
+        struct SHinted {
+            std::string                app, appIcon, summary, body, desktop;
+            std::string                appKey; // grouping identity
+            std::string                sumKey; // the clipped summary as a card stores it: what a legacy chat merges on
+            bool                       conversationCategory = false, canonicalAppend = false;
+            std::optional<std::string> convIdHint, convTitle, convKind, senderId, senderName, declaredGroup;
+            std::string                convId, messageId; // "" when absent
+            std::optional<uint32_t>    unread;
+            std::optional<bool>        historic;
+            std::optional<int64_t>     messageTime;
+        };
 
-            // A card belongs to the bus name that created it: its replies,
-            // actions and activation token go there. A replaces_id or a
-            // merge from another client would rebind it (the user's next
-            // reply typed into a hijacked chat), so another client's id
-            // starts a fresh card instead. A card whose sender left the bus
-            // is ownerless: the app's next instance continues it. In-process
-            // posts (sender "") own theirs.
-            const auto TAKEABLE = [&sender](const SNotif& N) { return N.sender == sender || N.orphaned; };
-            // replaces_id names a card, or one message of a chat card: that
-            // message is replaced in place (replaceNid), its card the target
-            uint32_t   replaceNid = 0;
-            SP<SNotif> replaceOwner; // the message's card, when the id is not the card's own
-            if (id != 0) {
-                if (const auto N = byId(id)) {
-                    if (!TAKEABLE(*N))
-                        id = 0;
-                    else if (hasMessage(*N, id))
-                        replaceNid = id;
-                } else if (const auto O = messageOwner(id)) {
-                    if (!TAKEABLE(*O))
-                        id = 0;
-                    else {
-                        replaceNid   = id;
-                        replaceOwner = O;
-                        id           = O->id;
-                    }
-                }
-            }
-
-            // cap the wire strings before they become card members (see the
-            // MAX_*_BYTES above)
-            const std::string APP     = clipUtf8(appName, MAX_APP_NAME_BYTES);
-            const std::string APPICON = clipUtf8(appIcon, MAX_SOURCE_BYTES);
-            const std::string SUM     = clipUtf8(summary, MAX_SUMMARY_BYTES);
-            const std::string TXT     = clipUtf8(body, MAX_BODY_RAW_BYTES);
-
-            // Two hints are read before the main parse: the merge decision
-            // below needs the grouping key and the category before there is
-            // a card to hang them on.
-            const auto strHint = [&](const char* key) -> std::string { return Hints::text(hints, key).value_or(""); };
-            // typed hint readers: nullopt = absent (or unparseable), and
-            // "sent but empty" stays distinct — a replace that clears a
-            // conversation-id must tear the conversation state down. An
-            // over-cap opaque id is REJECTED, not clipped: a truncated id
+        static SHinted readHints(const SArrival& a) {
+            const auto& hints   = a.hints;
+            const auto  strHint = [&](const char* key) -> std::string { return Hints::text(hints, key).value_or(""); };
+            // An over-cap opaque id is REJECTED, not clipped: a truncated id
             // would merge two different chats. The x-notify- alias answers
             // only when the plain name is absent.
             const auto aliased = [&](auto read, const char* key, const char* alias) {
@@ -900,35 +879,98 @@ namespace Awesome::Notify {
             const auto optBoolHint = [&](const char* key, const char* alias) { return aliased([&](const char* K) { return Hints::flag(hints, K); }, key, alias); };
             const auto optIntHint  = [&](const char* key, const char* alias) { return aliased([&](const char* K) { return Hints::integer(hints, K); }, key, alias); };
 
-            const std::string DESKTOP = clipUtf8(strHint("desktop-entry"), MAX_SOURCE_BYTES);
-            // grouping identity; control bytes out — the stack key joins
-            // (app, group) on \x1f, and an app named with one split wrong
-            const std::string APPKEY = [&] {
-                std::string k = !DESKTOP.empty() ? DESKTOP : APP;
-                std::erase_if(k, [](unsigned char c) { return c < 0x20; });
-                return k;
-            }();
-            const std::string CAT     = strHint("category");
-            const bool        CATEGORY_CONVERSATION = CAT.starts_with("im.") || CAT == "im" || CAT.starts_with("call.") || CAT == "call";
+            SHinted h;
+            h.app     = clipUtf8(a.appName, MAX_APP_NAME_BYTES);
+            h.appIcon = clipUtf8(a.appIcon, MAX_SOURCE_BYTES);
+            h.summary = clipUtf8(a.summary, MAX_SUMMARY_BYTES);
+            h.body    = clipUtf8(a.body, MAX_BODY_RAW_BYTES);
+            h.desktop = clipUtf8(strHint("desktop-entry"), MAX_SOURCE_BYTES);
+            // control bytes out — the stack key joins (app, group) on \x1f,
+            // and an app named with one split wrong
+            h.appKey = !h.desktop.empty() ? h.desktop : h.app;
+            std::erase_if(h.appKey, [](unsigned char c) { return c < 0x20; });
+            const std::string CAT  = strHint("category");
+            h.conversationCategory = CAT.starts_with("im.") || CAT == "im" || CAT.starts_with("call.") || CAT == "call";
+            h.canonicalAppend      = Hints::flag(hints, "x-canonical-append").value_or(false);
+            // the CLIPPED summary, as stored: the raw one was both unbounded
+            // work and never equal past the clip
+            h.sumKey = Parse::oneLine(Parse::sanitizeMarkup(h.summary, false, /*plainText=*/true));
 
             // the structured conversation hints: the plain names are the
             // de-facto extension, the x-notify-* forms the private alias —
             // neither sits in the published spec's hint table
-            const auto        CONV_ID_HINT        = optStrHint("conversation-id", "x-notify-conversation-id", MAX_CONV_ID_BYTES, true);
-            const auto        CONV_TITLE_HINT     = optStrHint("conversation-title", "x-notify-conversation-title", 512);
-            const auto        CONV_KIND_HINT      = optStrHint("conversation-kind", "x-notify-conversation-kind", MAX_CONV_KIND_BYTES, true);
-            const auto        SENDER_ID_HINT      = optStrHint("sender-id", "x-notify-sender-id", MAX_SENDER_ID_BYTES, true);
-            const auto        SENDER_NAME_HINT    = optStrHint("sender-name", "x-notify-sender-name", MAX_SENDER_NAME_BYTES);
-            const auto        MESSAGE_ID_HINT     = optStrHint("message-id", "x-notify-message-id", MAX_MESSAGE_ID_BYTES, true);
-            const auto        DECLARED_GROUP_HINT = optStrHint("x-notify-group-key", nullptr, MAX_CONV_ID_BYTES, true);
-            const auto        UNREAD_HINT         = optIntHint("unread-count", "x-notify-unread-count").transform([](int64_t v) { return (uint32_t)std::clamp<int64_t>(v, 0, UINT32_MAX); });
-            const auto        HISTORIC_HINT       = optBoolHint("message-historic", "x-notify-message-historic");
-            const auto        MESSAGE_TIME_HINT   = optIntHint("message-time", "x-notify-message-timestamp");
-            const std::string CONV_ID        = CONV_ID_HINT ? *CONV_ID_HINT : std::string{};
-            const std::string MESSAGE_ID     = MESSAGE_ID_HINT ? *MESSAGE_ID_HINT : std::string{};
-            const std::string SENDER_NAME    = SENDER_NAME_HINT ? Parse::oneLine(Parse::sanitizeMarkup(*SENDER_NAME_HINT)) : std::string{};
-            const bool        HISTORIC       = HISTORIC_HINT.value_or(false);
+            h.convIdHint = optStrHint("conversation-id", "x-notify-conversation-id", MAX_CONV_ID_BYTES, true);
+            h.convTitle  = optStrHint("conversation-title", "x-notify-conversation-title", 512);
+            h.convKind   = optStrHint("conversation-kind", "x-notify-conversation-kind", MAX_CONV_KIND_BYTES, true);
+            h.senderId   = optStrHint("sender-id", "x-notify-sender-id", MAX_SENDER_ID_BYTES, true);
+            h.senderName = optStrHint("sender-name", "x-notify-sender-name", MAX_SENDER_NAME_BYTES).transform([](const std::string& s) {
+                return Parse::oneLine(Parse::sanitizeMarkup(s));
+            });
+            h.declaredGroup = optStrHint("x-notify-group-key", nullptr, MAX_CONV_ID_BYTES, true);
+            h.unread        = optIntHint("unread-count", "x-notify-unread-count").transform([](int64_t v) { return (uint32_t)std::clamp<int64_t>(v, 0, UINT32_MAX); });
+            h.historic      = optBoolHint("message-historic", "x-notify-message-historic");
+            h.messageTime   = optIntHint("message-time", "x-notify-message-timestamp");
+            h.convId        = h.convIdHint.value_or("");
+            h.messageId     = optStrHint("message-id", "x-notify-message-id", MAX_MESSAGE_ID_BYTES, true).value_or("");
+            return h;
+        }
 
+        // whether an arrival continues a card's chat: the card's (or the
+        // hint's) conversation-id, else the legacy app and summary
+        static bool continuesChat(const SNotif& N, const SHinted& h) {
+            if (N.appKey != h.appKey)
+                return false;
+            const std::string& EFF = h.convIdHint ? h.convId : N.conversationId;
+            if (!EFF.empty())
+                return N.conversationId == EFF;
+            return N.conversationId.empty() && N.conversation && (h.conversationCategory || h.canonicalAppend) && N.summary == h.sumKey;
+        }
+
+        // the card an arrival lands on, and the message of its chat a
+        // replaces_id rewrites in place (0 none)
+        struct STarget {
+            uint32_t id = 0, replaceNid = 0;
+        };
+
+        static STarget resolveTarget(const SArrival& a, const SHinted& h) {
+            uint32_t id = a.replacesId;
+
+            // A card belongs to the bus name that created it: its replies,
+            // actions and activation token go there. A replaces_id or a
+            // merge from another client would rebind it (the user's next
+            // reply typed into a hijacked chat), so another client's id
+            // starts a fresh card instead. A card whose sender left the bus
+            // is ownerless: the app's next instance continues it. In-process
+            // posts (sender "") own theirs.
+            const auto TAKEABLE = [&a](const SNotif& N) { return N.sender == a.sender || N.orphaned; };
+            // replaces_id names a card, or one message of a chat card: that
+            // message is replaced in place (replaceNid), its card the target
+            uint32_t   replaceNid = 0;
+            SP<SNotif> replaceOwner; // the message's card, when the id is not the card's own
+            if (id != 0) {
+                if (const auto N = byId(id)) {
+                    if (!TAKEABLE(*N))
+                        id = 0;
+                    else if (hasMessage(*N, id))
+                        replaceNid = id;
+                } else if (const auto O = messageOwner(id)) {
+                    if (!TAKEABLE(*O))
+                        id = 0;
+                    else {
+                        replaceNid   = id;
+                        replaceOwner = O;
+                        id           = O->id;
+                    }
+                }
+            }
+
+            // a replaced message that no longer belongs to its chat leaves it
+            // as a card of its own: the id lives on, so nothing closes
+            if (replaceOwner && !continuesChat(*replaceOwner, h)) {
+                dropMessage(replaceOwner, replaceNid);
+                id         = replaceNid;
+                replaceNid = 0;
+            }
             // THE CONVERSATION MERGE: every message of one chat is ONE card,
             // its messages a log. The primary contract is the sender's stable
             // conversation-id: display text and category alone are
@@ -940,38 +982,18 @@ namespace Awesome::Notify {
             // or the room — and x-canonical-append). Cards that vanish never
             // merge (a suppressed banner would strand them), nor does the OSD
             // band.
-            const bool CANONICAL_APPEND = Hints::flag(hints, "x-canonical-append").value_or(false);
-            // the CLIPPED summary, as stored: the raw one was both unbounded
-            // work and never equal past the clip
-            const auto SUMKEY = Parse::oneLine(Parse::sanitizeMarkup(SUM, false, /*plainText=*/true));
-            // whether this arrival continues a card's chat: the card's (or
-            // the hint's) conversation-id, else the legacy app and summary
-            const auto continuesChat = [&](const SNotif& N) {
-                if (N.appKey != APPKEY)
-                    return false;
-                const std::string& EFF = CONV_ID_HINT ? CONV_ID : N.conversationId;
-                if (!EFF.empty())
-                    return N.conversationId == EFF;
-                return N.conversationId.empty() && N.conversation && (CATEGORY_CONVERSATION || CANONICAL_APPEND) && N.summary == SUMKEY;
-            };
-            // a replaced message that no longer belongs to its chat leaves it
-            // as a card of its own: the id lives on, so nothing closes
-            if (replaceOwner && !continuesChat(*replaceOwner)) {
-                dropMessage(replaceOwner, replaceNid);
-                id         = replaceNid;
-                replaceNid = 0;
-            }
             if (id == 0) {
-                if (!CONV_ID.empty()) {
+                if (!h.convId.empty()) {
                     for (const auto& N : notifs)
-                        if (!inOsdBand(N->id) && !vanishes(N) && TAKEABLE(*N) && Pixel::matchesConversation(APPKEY, CONV_ID, N->appKey, N->conversationId)) {
+                        if (!inOsdBand(N->id) && !vanishes(N) && TAKEABLE(*N) && Pixel::matchesConversation(h.appKey, h.convId, N->appKey, N->conversationId)) {
                             id = N->id;
                             break;
                         }
-                } else if (CATEGORY_CONVERSATION || CANONICAL_APPEND) {
+                } else if (h.conversationCategory || h.canonicalAppend) {
                     // only onto a legacy chat: a structured one keys on its id
                     for (const auto& N : notifs)
-                        if (!inOsdBand(N->id) && !vanishes(N) && TAKEABLE(*N) && N->conversation && N->conversationId.empty() && N->appKey == APPKEY && N->summary == SUMKEY) {
+                        if (!inOsdBand(N->id) && !vanishes(N) && TAKEABLE(*N) && N->conversation && N->conversationId.empty() && N->appKey == h.appKey &&
+                            N->summary == h.sumKey) {
                             id = N->id;
                             break;
                         }
@@ -982,44 +1004,269 @@ namespace Awesome::Notify {
             // in-process OSD posts only, live or not, so a client can't pin a
             // band id, take over the volume card on screen, or ride the
             // band's DND bypass.
-            if (inOsdBand(id) && !osd)
+            if (inOsdBand(id) && !a.osd)
                 id = 0;
-
             if (id == 0)
                 id = freshId();
+            return {id, replaceNid};
+        }
 
-            auto       n        = byId(id);
+        // how an arrival relates to the card it lands on, read before the
+        // card changes
+        struct SFit {
+            bool        existing = false;
+            bool        sameApp  = false;
+            bool        conversation = false; // a chat: the body is its message log
+            bool        keepLog  = false;     // the chat goes on: its log stays and this message joins it
+            std::string convId;               // the conversation it belongs to ("" none)
+        };
+
+        static SFit fitOf(const SNotif& n, bool existing, const SHinted& h) {
+            SFit f{.existing = existing};
+            // A replace that carries a conversation-id aims at that chat;
+            // one without it keeps the target's conversation only for the
+            // same app.
+            f.sameApp                    = existing && n.appKey == h.appKey;
+            f.convId                     = h.convIdHint ? h.convId : f.sameApp ? n.conversationId : std::string{};
+            const bool SAME_CONVERSATION = existing && !f.convId.empty() && f.sameApp && n.conversationId == f.convId;
+            // x-canonical-append is a conversation by definition: its body is
+            // the chat's transcript, chronological, like the category's
+            f.conversation = h.conversationCategory || h.canonicalAppend || !f.convId.empty() || (SAME_CONVERSATION && n.conversation);
+            f.keepLog      = existing && continuesChat(n, h);
+            return f;
+        }
+
+        // the id this Notify answers with, and whether it brought a new
+        // message (news: the chat moves up)
+        struct SLogged {
+            uint32_t wire  = 0;
+            bool     fresh = false;
+        };
+
+        // the chat state: identity, kind, the app's declared group, and the
+        // bounded message log the body is rebuilt from
+        static SLogged applyConversation(const SP<SNotif>& n, const SArrival& a, const SHinted& h, const SFit& fit, uint32_t replaceNid) {
+            n->conversationId = fit.convId;
+            if (h.convTitle)
+                n->conversationTitle = h.convTitle->empty() ? n->summary : Parse::oneLine(Parse::sanitizeMarkup(*h.convTitle, false, /*plainText=*/true));
+            else if (!fit.keepLog)
+                n->conversationTitle = n->summary;
+            if (h.convKind) {
+                const auto KIND = Pixel::normalizeConversationKind(*h.convKind);
+                if (!KIND.empty())
+                    n->conversationKind = KIND;
+                else if (!fit.keepLog)
+                    n->conversationKind.clear();
+            } else if (!fit.keepLog)
+                n->conversationKind = !fit.convId.empty() ? "one-to-one" : "";
+            if (n->conversationKind.empty() && !fit.convId.empty())
+                n->conversationKind = "one-to-one";
+            if (h.declaredGroup) {
+                n->declaredGroupKey = *h.declaredGroup;
+                std::erase_if(n->declaredGroupKey, [](unsigned char c) { return c < 0x20; }); // the \x1f join, as the app key
+            } else if (!fit.sameApp)
+                n->declaredGroupKey.clear();
+
+            SLogged out{.wire = n->id};
+            if (!fit.conversation) {
+                n->unreadCount = 0;
+                return out;
+            }
+            // THE LOG, whichever contract merged the chat. The structured
+            // hints name the sender; a legacy client leads its body with the
+            // sender's bold line (Telegram Desktop's group form), which only
+            // a group's message carries. Every message answers for an id of
+            // its own (SMessage::nid): the card's first takes the card's.
+            const auto viewOf = [](const std::optional<std::string>& value) -> std::optional<std::string_view> {
+                return value ? std::optional<std::string_view>{*value} : std::nullopt;
+            };
+            std::string                text = n->body;
+            std::optional<std::string> name = h.senderName;
+            if (auto L = Transcript::senderLead(text)) {
+                text = std::move(L->text);
+                if (!name)
+                    name = clipUtf8(Parse::oneLine(L->sender), MAX_SENDER_NAME_BYTES);
+                if (!h.convKind && fit.convId.empty())
+                    n->conversationKind = "group";
+            }
+            std::vector<uint32_t> evicted;
+            auto                  mutation = Pixel::eMessageMutation::NONE;
+            // the message the sender's replaces_id named (of those sharing
+            // it, the newest), rewritten in place
+            auto REPLACED = n->messages.end();
+            if (replaceNid && h.messageId.empty())
+                for (auto it = n->messages.begin(); it != n->messages.end(); ++it)
+                    if (it->nid == replaceNid)
+                        REPLACED = it;
+            if (REPLACED != n->messages.end()) {
+                REPLACED->text = text;
+                if (name)
+                    REPLACED->senderName = *name;
+                if (h.senderId)
+                    REPLACED->senderId = *h.senderId;
+                mutation = Pixel::eMessageMutation::REPLACED;
+                out.wire = replaceNid;
+            } else {
+                const bool FIRST = n->messages.empty();
+                mutation = Pixel::upsertMessage(n->messages, h.messageId, text, viewOf(h.senderId), viewOf(name), h.messageTime, h.historic, &evicted);
+                // a replace of the card's own id, its message gone, keeps it
+                const bool OWN = FIRST || (a.replacesId == n->id && !hasMessage(*n, n->id));
+                for (auto& M : n->messages)
+                    if (M.nid == 0)
+                        out.wire = M.nid = replaceNid ? replaceNid : OWN ? n->id : freshId();
+                    else if (mutation == Pixel::eMessageMutation::REPLACED && !h.messageId.empty() && M.id == h.messageId)
+                        out.wire = M.nid;
+                // A replace answers with its replaces_id (the spec): the
+                // message it adds shares the id with the one it named, so a
+                // client that keeps one id for its chat closes all of it.
+                if (replaceNid)
+                    out.wire = replaceNid;
+            }
+            for (const auto NID : evicted)
+                if (!hasMessage(*n, NID)) // a shared id lives on in the newer messages
+                    Bus::emitClosed(NID, R_EXPIRED);
+            const bool HISTORIC = h.historic.value_or(false);
+            out.fresh           = fit.existing && mutation == Pixel::eMessageMutation::INSERTED && !HISTORIC;
+            n->body             = buildConversationBody(n, Pixel::MAX_PRESENTED_CONVERSATION_MESSAGES);
+            n->unreadCount      = Pixel::updatedUnreadCount(n->unreadCount, h.unread, HISTORIC, mutation);
+            return out;
+        }
+
+        // The icon anatomy (docs/notify.md): the CONTENT image (image-data /
+        // image-path) owns the icon column; the IDENTITY (app_icon param,
+        // else the desktop-entry hint) rides it as a corner badge — or leads
+        // alone when there is no content. Nothing at all = a text-only card.
+        static void applyIcons(SNotif& n, SArrival& a, const SHinted& h) {
+            n.image.clear();
+            n.identity.clear();
+            n.pixels.clear();
+            n.hasPixels  = false;
+            n.faceShaped = false;
+            n.pw = n.ph  = 0;
+            n.pixelsJob  = 0; // a job for the replaced image lands on no card
+            n.pixelsHash = 0;
+            n.scaled.reset();
+            n.imageRetry.clear();
+            n.identityRetry = false;
+
+            const int ICONPX = std::max(8, (int)Awesome::cfg().getI("plugin:awesome:notify:max_icon"));
+            const int PIXCAP = std::max((int)Awesome::cfg().getI("plugin:awesome:notify:width") * 2, (int)Awesome::cfg().getI("plugin:awesome:notify:max_icon") * 3);
+            if (a.image)
+                takeImageData(n, std::move(*a.image), PIXCAP, ICONPX);
+            if (!n.pixels.empty())
+                boundRetainedPixels(ICONPX);
+            if (!n.hasPixels) {
+                std::string cand;
+                for (const auto* KEY : {"image-path", "image_path"})
+                    if (cand.empty())
+                        cand = Hints::text(a.hints, KEY).value_or("");
+                if (!cand.empty())
+                    cand = clipUtf8(std::move(cand), MAX_SOURCE_BYTES);
+                bool deferred = false;
+                n.image       = resolveName(cand, ICONPX, deferred);
+                if (deferred)
+                    n.imageRetry = std::move(cand);
+            }
+            n.desktopEntry  = h.desktop;
+            n.appIconSource = h.appIcon;
+            n.identityRetry = resolveIdentity(n, ICONPX);
+            n.namesDeferred = n.identityRetry || !n.imageRetry.empty();
+            if (n.namesDeferred)
+                iconNamesDeferred();
+        }
+
+        static void applyActions(SNotif& n, const SArrival& a) {
+            // The inline-reply protocol (KDE's, which Telegram/Fractal
+            // speak): the sender adds an action keyed "inline-reply" only
+            // when the server advertises the capability, and expects
+            // NotificationReplied back. It is NOT an action row — it is the
+            // menu's Reply, which opens the card's field.
+            n.canReply         = false;
+            n.replyPlaceholder = clipUtf8(Hints::text(a.hints, "x-kde-reply-placeholder-text").value_or(""), MAX_REPLY_TEXT_BYTES);
+            n.replySubmitText  = clipUtf8(Hints::text(a.hints, "x-kde-reply-submit-button-text").value_or(""), MAX_REPLY_TEXT_BYTES);
+
+            // actions arrive as [id0,label0, id1,label1, ...]. Every named
+            // pair becomes a row of the card menu; "default" is the card's
+            // primary and gets NO row on either surface (the spec lets an
+            // implementation not display it): a body click fires it.
+            n.defaultAction.clear();
+            n.actions.clear();
+            for (size_t i = 0; i + 1 < a.actions.size(); i += 2) {
+                const auto AID = clipUtf8(a.actions[i], MAX_ACTION_KEY_BYTES);
+                if (AID == "default")
+                    n.defaultAction = AID;
+                else if (AID == "inline-reply") {
+                    n.canReply = true;
+                    if (n.replySubmitText.empty())
+                        n.replySubmitText = clipUtf8(a.actions[i + 1], MAX_REPLY_TEXT_BYTES); // the sender's own "Reply" label
+                } else if (!a.actions[i + 1].empty() && n.actions.size() < MAX_ACTIONS) { // an empty label has no row to draw
+                    const auto LBL = clipUtf8(a.actions[i + 1], MAX_ACTION_KEY_BYTES);
+                    n.actions.push_back(SAction{.id = std::move(AID), .label = std::move(LBL)});
+                }
+            }
+            // a lone named action doubles as the body-click default; it keeps
+            // its own row too, since it was given a label to show
+            if (n.defaultAction.empty() && n.actions.size() == 1)
+                n.defaultAction = n.actions.front().id;
+        }
+
+        static void applyTimeout(SNotif& n, int32_t expireTimeout) {
+            if (n.urgency >= 2) // critical never expires on its own (spec; docs/notify.md)
+                n.timeoutMs = 0;
+            else if (expireTimeout > 0)
+                n.timeoutMs = expireTimeout;
+            else if (expireTimeout == 0)
+                n.timeoutMs = 0;
+            else // -1: the client leaves it to us
+                n.timeoutMs = defaultTimeout(n);
+            if (n.timeoutMs > 0 && !n.waiting) // a queued card's clock starts at the resume
+                n.deadline = Time::steadyNow() + std::chrono::milliseconds((int64_t)n.timeoutMs);
+        }
+
+        // sound: a shown arrival plays sound-file/sound-name through the
+        // libcanberra player unless the client suppresses it. DND-queued
+        // (waiting) arrivals stay silent; the resume doesn't replay. The
+        // hint can only add silence, never lift ours.
+        static void chime(const SArrival& a, bool suppress) {
+            if (suppress || Hints::flag(a.hints, "suppress-sound").value_or(false))
+                return;
+            const std::string CMD{Awesome::cfg().getS("plugin:awesome:notify:sound_command")};
+            if (CMD.empty())
+                return;
+            const std::string FILE = Parse::fileUriPath(clipUtf8(Hints::text(a.hints, "sound-file").value_or(""), MAX_SOURCE_BYTES));
+            const std::string NAME = clipUtf8(Hints::text(a.hints, "sound-name").value_or(""), MAX_SOURCE_BYTES);
+            if (!FILE.empty())
+                Awesome::Jobs::inst().spawn(Awesome::Jobs::SOUND, {CMD.c_str(), "-f", FILE.c_str(), nullptr});
+            else if (!NAME.empty())
+                Awesome::Jobs::inst().spawn(Awesome::Jobs::SOUND, {CMD.c_str(), "-i", NAME.c_str(), nullptr});
+        }
+
+        uint32_t arrive(SArrival a) {
+            const SHinted h      = readHints(a);
+            auto          target = resolveTarget(a, h);
+
+            auto       n        = byId(target.id);
             const bool EXISTING = n != nullptr;
             if (!n) {
-                n = makeShared<SNotif>();
-                n->id = id;
+                n       = makeShared<SNotif>();
+                n->id   = target.id;
                 n->born = Time::steadyNow(); // the arrival spring keys here, never on `arrived`
                 // DND collects silently — except critical, which punches
                 // through (the urgency parse below lifts it back out), and the
                 // OSD band, the user's own feedback (a volume key pressed
                 // under DND must still answer)
-                n->waiting = suspended && !inOsdBand(id);
+                n->waiting = suspended && !inOsdBand(target.id);
                 notifs.insert(notifs.begin(), n); // newest on top; a replace keeps its slot
                 evictOverflow();
             }
 
-            // Which conversation this arrival belongs to. A replace that
-            // carries a conversation-id aims at that chat; one without it
-            // keeps the target's conversation only for the same app.
-            const bool        SAME_APP          = EXISTING && n->appKey == APPKEY;
-            const std::string EFFECTIVE_CONV_ID = CONV_ID_HINT ? CONV_ID : SAME_APP ? n->conversationId : std::string{};
-            const bool        SAME_CONVERSATION = EXISTING && !EFFECTIVE_CONV_ID.empty() && SAME_APP && n->conversationId == EFFECTIVE_CONV_ID;
-            // x-canonical-append is a conversation by definition: its body is
-            // the chat's transcript, chronological, like the category's
-            const bool CONVERSATION = CATEGORY_CONVERSATION || CANONICAL_APPEND || !EFFECTIVE_CONV_ID.empty() || (SAME_CONVERSATION && n->conversation);
-            // the chat goes on: its log stays and this message joins it
-            const bool KEEP_LOG = EXISTING && continuesChat(*n);
+            const SFit FIT        = fitOf(*n, EXISTING, h);
             const auto ACT_BEFORE = EXISTING ? actionTarget(*n) : std::string{};
             // the arrival below may rewrite messages and kind
             n->rev     = ++revSerial;
             n->seen    = false; // new content: the bell's dot until the center shows it
             n->cleared = false; // an arrival shows, whatever Clear All hid
-            if (!KEEP_LOG) {
+            if (!FIT.keepLog) {
                 // another chat (or none) takes the card: the old one's
                 // messages go and their notifications close — the card's own
                 // id lives on in the new content
@@ -1027,8 +1274,8 @@ namespace Awesome::Notify {
                     if (NID != n->id)
                         Bus::emitClosed(NID, R_UNDEFINED);
                 n->messages.clear();
-                n->unreadCount = 0;
-                replaceNid     = 0;
+                n->unreadCount    = 0;
+                target.replaceNid = 0;
             }
 
             // before the re-alert below: DND puts a shown card back as it was
@@ -1040,111 +1287,26 @@ namespace Awesome::Notify {
             n->arrived     = Time::steadyNow(); // a replace refreshes the age, like a new arrival would
             n->arrivedWall = std::time(nullptr);
             // A replace re-alerts (the OSD sweep relies on it); the merge
-            // above keeps aiming a chat's new messages at the card that holds
-            // it, so one card stays the whole conversation.
+            // keeps aiming a chat's new messages at the card that holds it,
+            // so one card stays the whole conversation.
             n->banner   = true;
             n->absorbed = false; // a re-arrival re-banners, whatever parked the previous one
-            n->appName = APP;
-            n->sender   = sender; // the X11 activation lookup resolves the app's window by this pid
+            n->appName  = h.app;
+            n->sender   = a.sender; // the X11 activation lookup resolves the app's window by this pid
             n->orphaned = false;
-            n->summary = Parse::oneLine(Parse::sanitizeMarkup(SUM, false, /*plainText=*/true));
-            std::string bodyText = TXT;
+            n->summary  = h.sumKey;
+            std::string bodyText = h.body;
             n->bodyImages.clear();
             for (const auto& P : Parse::extractImages(bodyText, std::max(64, (int)Awesome::cfg().getI("plugin:awesome:notify:max_icon") * 2), MAX_BODY_IMAGES))
                 n->bodyImages.push_back(SBodyImage{.src = P.src, .alt = P.alt});
             n->body = capMarkup(Parse::sanitizeMarkup(bodyText, /*allowLinks=*/true));
 
-            // the chat state: identity, kind, the app's declared group, and
-            // the bounded message log the body is rebuilt from
-            const int ICONPX = std::max(8, (int)Awesome::cfg().getI("plugin:awesome:notify:max_icon"));
-            n->conversationId = EFFECTIVE_CONV_ID;
-            if (CONV_TITLE_HINT)
-                n->conversationTitle = CONV_TITLE_HINT->empty() ? n->summary : Parse::oneLine(Parse::sanitizeMarkup(*CONV_TITLE_HINT, false, /*plainText=*/true));
-            else if (!KEEP_LOG)
-                n->conversationTitle = n->summary;
-            if (CONV_KIND_HINT) {
-                const auto KIND = Pixel::normalizeConversationKind(*CONV_KIND_HINT);
-                if (!KIND.empty())
-                    n->conversationKind = KIND;
-                else if (!KEEP_LOG)
-                    n->conversationKind.clear();
-            } else if (!KEEP_LOG)
-                n->conversationKind = !EFFECTIVE_CONV_ID.empty() ? "one-to-one" : "";
-            if (n->conversationKind.empty() && !EFFECTIVE_CONV_ID.empty())
-                n->conversationKind = "one-to-one";
-            if (DECLARED_GROUP_HINT) {
-                n->declaredGroupKey = *DECLARED_GROUP_HINT;
-                std::erase_if(n->declaredGroupKey, [](unsigned char c) { return c < 0x20; }); // the \x1f join, as the app key
-            } else if (!SAME_APP)
-                n->declaredGroupKey.clear();
-
-            // THE LOG, whichever contract merged the chat. The structured
-            // hints name the sender; a legacy client leads its body with the
-            // sender's bold line (Telegram Desktop's group form), which only
-            // a group's message carries. Every message answers for an id of
-            // its own (SMessage::nid): the card's first takes the card's.
-            uint32_t wire  = id;    // what this Notify answers with
-            bool     fresh = false; // a new message: news, the chat moves up
-            if (CONVERSATION) {
-                const auto viewOf = [](const std::optional<std::string>& value) -> std::optional<std::string_view> {
-                    return value ? std::optional<std::string_view>{*value} : std::nullopt;
-                };
-                std::string                text = n->body;
-                std::optional<std::string> name = SENDER_NAME_HINT ? std::optional<std::string>{SENDER_NAME} : std::nullopt;
-                if (auto L = Transcript::senderLead(text)) {
-                    text = std::move(L->text);
-                    if (!name)
-                        name = clipUtf8(Parse::oneLine(L->sender), MAX_SENDER_NAME_BYTES);
-                    if (!CONV_KIND_HINT && EFFECTIVE_CONV_ID.empty())
-                        n->conversationKind = "group";
-                }
-                std::vector<uint32_t> evicted;
-                auto                  mutation = Pixel::eMessageMutation::NONE;
-                // the message the sender's replaces_id named (of those sharing
-                // it, the newest), rewritten in place
-                auto REPLACED = n->messages.end();
-                if (replaceNid && MESSAGE_ID.empty())
-                    for (auto it = n->messages.begin(); it != n->messages.end(); ++it)
-                        if (it->nid == replaceNid)
-                            REPLACED = it;
-                if (REPLACED != n->messages.end()) {
-                    REPLACED->text = text;
-                    if (name)
-                        REPLACED->senderName = *name;
-                    if (SENDER_ID_HINT)
-                        REPLACED->senderId = *SENDER_ID_HINT;
-                    mutation = Pixel::eMessageMutation::REPLACED;
-                    wire     = replaceNid;
-                } else {
-                    const bool FIRST = n->messages.empty();
-                    mutation = Pixel::upsertMessage(n->messages, MESSAGE_ID, text, viewOf(SENDER_ID_HINT), name ? std::optional<std::string_view>{*name} : std::nullopt,
-                                                    MESSAGE_TIME_HINT, HISTORIC_HINT, &evicted);
-                    // a replace of the card's own id, its message gone, keeps it
-                    const bool OWN = FIRST || (replacesId == n->id && !hasMessage(*n, n->id));
-                    for (auto& M : n->messages)
-                        if (M.nid == 0)
-                            wire = M.nid = replaceNid ? replaceNid : OWN ? n->id : freshId();
-                        else if (mutation == Pixel::eMessageMutation::REPLACED && !MESSAGE_ID.empty() && M.id == MESSAGE_ID)
-                            wire = M.nid;
-                    // A replace answers with its replaces_id (the spec): the
-                    // message it adds shares the id with the one it named, so a
-                    // client that keeps one id for its chat closes all of it.
-                    if (replaceNid)
-                        wire = replaceNid;
-                }
-                for (const auto NID : evicted)
-                    if (!hasMessage(*n, NID)) // a shared id lives on in the newer messages
-                        Bus::emitClosed(NID, R_EXPIRED);
-                fresh = EXISTING && mutation == Pixel::eMessageMutation::INSERTED && !HISTORIC;
-                n->body        = buildConversationBody(n, Pixel::MAX_PRESENTED_CONVERSATION_MESSAGES);
-                n->unreadCount = Pixel::updatedUnreadCount(n->unreadCount, UNREAD_HINT, HISTORIC, mutation);
-            } else
-                n->unreadCount = 0;
+            const auto LOGGED = applyConversation(n, a, h, FIT, target.replaceNid);
 
             // a chat's new message is news: the card leads the column and the
             // center as a new arrival would (a plain replace, a progress
             // step, an edit keeps its place)
-            if (fresh)
+            if (LOGGED.fresh)
                 if (const auto IT = std::ranges::find(notifs, n); IT != notifs.begin()) {
                     notifs.erase(IT);
                     notifs.insert(notifs.begin(), n);
@@ -1152,19 +1314,7 @@ namespace Awesome::Notify {
 
             n->urgency  = 1;
             n->progress = -1;
-            n->image.clear();
-            n->identity.clear();
-            n->pixels.clear();
-            n->hasPixels = false;
-            n->faceShaped = false;
-            n->pw = n->ph = 0;
-            n->pixelsJob  = 0; // a job for the replaced image lands on no card
-            n->pixelsHash = 0;
-            n->scaled.reset();
-            n->imageRetry.clear();
-            n->identityRetry = false;
-
-            if (const auto U = Hints::integer(hints, "urgency"))
+            if (const auto U = Hints::integer(a.hints, "urgency"))
                 n->urgency = (uint8_t)std::clamp<int64_t>(*U, 0, 2);
             // DND holds a re-arrival as it holds a new one (a replace or a
             // conversation merge re-alerts otherwise): a card already shown —
@@ -1178,93 +1328,23 @@ namespace Awesome::Notify {
             }
             if (n->waiting && n->urgency >= 2)
                 n->waiting = false; // critical bypasses DND
-            if (const auto V = Hints::integer(hints, "value"))
+            if (const auto V = Hints::integer(a.hints, "value"))
                 n->progress = (int)std::clamp<int64_t>(*V, 0, 100);
 
-            // The icon anatomy (docs/notify.md): the CONTENT image
-            // (image-data / image-path) owns the icon column; the IDENTITY
-            // (app_icon param, else the desktop-entry hint) rides it as a
-            // corner badge — or leads alone when there is no content.
-            // Nothing at all = a text-only card.
-            const int PIXCAP = std::max((int)Awesome::cfg().getI("plugin:awesome:notify:width") * 2, (int)Awesome::cfg().getI("plugin:awesome:notify:max_icon") * 3);
-            if (image && !n->hasPixels)
-                takeImageData(*n, std::move(*image), PIXCAP, ICONPX);
-            if (!n->pixels.empty())
-                boundRetainedPixels(ICONPX);
-            if (!n->hasPixels) {
-                std::string cand;
-                for (const auto* KEY : {"image-path", "image_path"})
-                    if (cand.empty())
-                        cand = Hints::text(hints, KEY).value_or("");
-                if (!cand.empty())
-                    cand = clipUtf8(std::move(cand), MAX_SOURCE_BYTES);
-                bool deferred = false;
-                n->image      = resolveName(cand, ICONPX, deferred);
-                if (deferred)
-                    n->imageRetry = std::move(cand);
-            }
-            n->desktopEntry  = DESKTOP;
-            n->appIconSource = APPICON;
-            n->identityRetry = resolveIdentity(*n, ICONPX);
-            n->namesDeferred = n->identityRetry || !n->imageRetry.empty();
-            if (n->namesDeferred)
-                iconNamesDeferred();
-            n->appKey = APPKEY;
-
-            // The inline-reply protocol (KDE's, which Telegram/Fractal
-            // speak): the sender adds an action keyed "inline-reply" only
-            // when the server advertises the capability, and expects
-            // NotificationReplied back. It is NOT an action row — it is the
-            // menu's Reply, which opens the card's field.
-            n->canReply         = false;
-            n->replyPlaceholder = clipUtf8(strHint("x-kde-reply-placeholder-text"), MAX_REPLY_TEXT_BYTES);
-            n->replySubmitText  = clipUtf8(strHint("x-kde-reply-submit-button-text"), MAX_REPLY_TEXT_BYTES);
-
-            // actions arrive as [id0,label0, id1,label1, ...]. Every named
-            // pair becomes a row of the card menu; "default" is the card's
-            // primary and gets NO row on either surface (the spec lets an
-            // implementation not display it): a body click fires it.
-            n->defaultAction.clear();
-            n->actions.clear();
-            for (size_t i = 0; i + 1 < actions.size(); i += 2) {
-                const auto AID = clipUtf8(actions[i], MAX_ACTION_KEY_BYTES);
-                if (AID == "default")
-                    n->defaultAction = AID;
-                else if (AID == "inline-reply") {
-                    n->canReply = true;
-                    if (n->replySubmitText.empty())
-                        n->replySubmitText = clipUtf8(actions[i + 1], MAX_REPLY_TEXT_BYTES); // the sender's own "Reply" label
-                } else if (!actions[i + 1].empty() && n->actions.size() < MAX_ACTIONS) { // an empty label has no row to draw
-                    const auto LBL = clipUtf8(actions[i + 1], MAX_ACTION_KEY_BYTES);
-                    n->actions.push_back(SAction{.id = std::move(AID), .label = std::move(LBL)});
-                }
-            }
-            // a lone named action doubles as the body-click default; it keeps
-            // its own row too, since it was given a label to show
-            if (n->defaultAction.empty() && n->actions.size() == 1)
-                n->defaultAction = n->actions.front().id;
+            applyIcons(*n, a, h);
+            n->appKey = h.appKey;
+            applyActions(*n, a);
             if (!EXISTING || actionTarget(*n) != ACT_BEFORE)
                 n->actRev = n->rev;
 
-            n->resident    = Hints::flag(hints, "resident").value_or(false);
-            n->transient   = Hints::flag(hints, "transient").value_or(false);
-
+            n->resident  = Hints::flag(a.hints, "resident").value_or(false);
+            n->transient = Hints::flag(a.hints, "transient").value_or(false);
             // Conversation identity (an fd.o category or a stable
             // conversation-id) outranks ordinary cards and keeps every chat
             // its own card, stacked with its app's others in the center.
             // Ordering and merging only — no per-app casing.
-            n->conversation = CONVERSATION;
-
-            if (n->urgency >= 2) // critical never expires on its own (spec; docs/notify.md)
-                n->timeoutMs = 0;
-            else if (expireTimeout > 0)
-                n->timeoutMs = expireTimeout;
-            else if (expireTimeout == 0)
-                n->timeoutMs = 0;
-            else // -1: the client leaves it to us
-                n->timeoutMs = defaultTimeout(*n);
-            if (n->timeoutMs > 0 && !n->waiting) // a queued card's clock starts at the resume
-                n->deadline = Time::steadyNow() + std::chrono::milliseconds((int64_t)n->timeoutMs);
+            n->conversation = FIT.conversation;
+            applyTimeout(*n, a.expireTimeout);
 
             // the per-app popup cap: while this app already shows its cap of
             // banners, a new non-critical arrival is born resident — it lands
@@ -1288,7 +1368,7 @@ namespace Awesome::Notify {
             }
             // a chat's news rising to the top of the column (or back onto
             // it) springs in like an arrival
-            if (fresh && n->banner && !n->waiting && !quiet && !WAS_LEAD)
+            if (LOGGED.fresh && n->banner && !n->waiting && !quiet && !WAS_LEAD)
                 n->born = Time::steadyNow();
 
             if (!n->waiting || centerVisible()) // a suspended arrival is invisible but for the open center's count
@@ -1296,28 +1376,13 @@ namespace Awesome::Notify {
             else if (badgeChangedHook()) // ...but the bell counts the DND queue
                 badgeChangedHook()();
 
-            // sound: a shown arrival plays sound-file/sound-name through the
-            // libcanberra player unless the client suppresses it. DND-queued
-            // (waiting) arrivals stay silent; the resume doesn't replay.
-            if (!n->waiting) {
-                // a coalesced or DND-quiet arrival announces itself neither,
-                // nor does a silenced app or a muted chat; the hint can only
-                // add silence, never lift ours
-                const bool  suppress = COALESCED || quiet || Policy::soundsOff(*n) || Hints::flag(hints, "suppress-sound").value_or(false);
-                std::string soundFile = clipUtf8(Hints::text(hints, "sound-file").value_or(""), MAX_SOURCE_BYTES);
-                std::string soundName = clipUtf8(Hints::text(hints, "sound-name").value_or(""), MAX_SOURCE_BYTES);
-                soundFile = Parse::fileUriPath(std::move(soundFile));
-                const std::string CMD{Awesome::cfg().getS("plugin:awesome:notify:sound_command")};
-                if (!suppress && !CMD.empty()) {
-                    if (!soundFile.empty())
-                        Awesome::Jobs::inst().spawn(Awesome::Jobs::SOUND, {CMD.c_str(), "-f", soundFile.c_str(), nullptr});
-                    else if (!soundName.empty())
-                        Awesome::Jobs::inst().spawn(Awesome::Jobs::SOUND, {CMD.c_str(), "-i", soundName.c_str(), nullptr});
-                }
-            }
+            // a coalesced or DND-quiet arrival announces itself neither, nor
+            // does a silenced app or a muted chat
+            if (!n->waiting)
+                chime(a, COALESCED || quiet || Policy::soundsOff(*n));
 
             rearmExpiry();
-            return wire;
+            return LOGGED.wire;
         }
 
         // RESIDENCY: a due banner emits reason 1 EXPIRED once and hides only
