@@ -156,8 +156,10 @@ namespace Awesome::Notify {
     // SCachedText::pad: DESKTOP bare on the wallpaper, none over glass.
     // texW/texH are the ink's size; texAt and texCentered place the ink.
     // indentPx: a hanging indent, every line of a paragraph but its first
+    // family: empty is notify:font; a menu passes the bar's
     const SCachedText* cachedText(const std::string& text, const CHyprColor& col, int pt, int maxWpx, int maxHpx, float lineSp, bool markup, int weight,
-                                  const CHyprColor* linkCol = nullptr, bool headCut = false, eShadow shadow = eShadow::NONE, int indentPx = 0);
+                                  const CHyprColor* linkCol = nullptr, bool headCut = false, eShadow shadow = eShadow::NONE, int indentPx = 0,
+                                  const std::string& family = {});
 
     // A chat card's body (one paragraph per message), fitted from the
     // newest end into capPx (Transcript::fitTail) by the layout the body's
@@ -269,7 +271,7 @@ namespace Awesome::Notify {
         uint32_t owner();         // the card it belongs to; 0 = none open
         void     pick(int index); // from the click drain
         void     sync();          // after a model change: its card died -> close
-        void     render(const SPaint& P, const SType& T); // its panel, then its rows (hit first)
+        void     render(const SPaint& P); // its panel, then its rows (hit first)
         void     exit();          // teardown: forget it, no damage, no warm
         std::string describe();                         // the gate's: the open menu's rows (defined in its build only)
         std::string rowAt(const std::string& prefix);   // the gate's: "x y" of the row whose label starts so

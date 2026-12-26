@@ -259,14 +259,20 @@ namespace Awesome::Notify::CardMenu {
     // a card's menu opens with its corner at the pointer, one that would
     // leave the monitor flipping to the pointer's other side; Do Not
     // Disturb's hangs under the moon, over it without the room
-    void render(const SPaint& P, const SType& T) {
+    void render(const SPaint& P) {
         if (!s_open || s_items.empty())
             return;
         const auto   COLMENU = color(cfg().getColor("plugin:awesome:theme:col_glass")), COLRIM = color(cfg().getColor("plugin:awesome:theme:col_rim")),
                    COLTITLE = color(cfg().getColor("plugin:awesome:notify:col_title"));
         const double WMAX  = s_dnd ? DND_W : MAX_W;
         const int    CAPPX = (int)std::lround((WMAX - 2 * LABEL_X) * P.scale);
-        const auto   labelOf = [&](const SItem& I) { return cachedText(I.label, COLTITLE, T.body, CAPPX, -1, 0, false, 400); };
+        // every menu in the bar's face, as awesome's menus take the wibar's
+        // beautiful.font; read on the warm, which builds the labels
+        static std::string s_font;
+        if (P.warm || s_font.empty())
+            s_font = cfg().getS("plugin:awesome:shell:font");
+        const int  PT      = std::max(6, (int)std::round((double)cfg().getI("plugin:awesome:shell:font_size") * P.scale));
+        const auto labelOf = [&](const SItem& I) { return cachedText(I.label, COLTITLE, PT, CAPPX, -1, 0, false, 400, nullptr, false, eShadow::NONE, 0, s_font); };
 
         double w = s_dnd ? DND_W : MIN_W, h = 2 * PAD;
         for (const auto& I : s_items) {

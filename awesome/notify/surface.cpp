@@ -116,7 +116,7 @@ namespace Awesome::Notify {
         else
             renderPopups(P, T);
         renderCapsules(P, T);
-        CardMenu::render(P, T); // last: drawn over its card, hit first
+        CardMenu::render(P); // last: drawn over its card, hit first
     }
 
     // everything the last layout drew, global logical: the cards and the

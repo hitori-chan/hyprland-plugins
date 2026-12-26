@@ -371,15 +371,14 @@ namespace Awesome::Notify {
     // laid out plain, its tags stripped), the width, the wrap, the spacing
     // and the hanging indent. The fit (fittedTranscript) measures with the
     // very layout the raster draws, so the raster never cuts what it kept.
-    static PangoLayout* newLayout(const std::string& text, int pt, int maxWidthPx, float lineSpacing, bool markup, int weight, int indentPx, const CHyprColor* linkCol,
-                                  std::vector<SLinkSpan>* linkSpans) {
-        const std::string     FAMILY{Awesome::cfg().getS("plugin:awesome:notify:font")};
+    static PangoLayout* newLayout(const std::string& family, const std::string& text, int pt, int maxWidthPx, float lineSpacing, bool markup, int weight, int indentPx,
+                                  const CHyprColor* linkCol, std::vector<SLinkSpan>* linkSpans) {
         PangoContext*         context = Awesome::newTextContext();
         PangoLayout*          layout  = pango_layout_new(context);
         PangoFontDescription* fd      = pango_font_description_new();
         g_object_unref(context);
 
-        pango_font_description_set_family(fd, FAMILY.c_str());
+        pango_font_description_set_family(fd, family.c_str());
         pango_font_description_set_absolute_size(fd, pt * PANGO_SCALE);
         if (weight != 400)
             pango_font_description_set_weight(fd, (PangoWeight)weight);
@@ -421,8 +420,8 @@ namespace Awesome::Notify {
 
     static SP<ITexture> buildText(const std::string& fullText, const CHyprColor& col, int pt, int maxWidthPx, int maxHeightPx, float lineSpacing, bool markup, int weight,
                                   const CHyprColor* linkCol = nullptr, std::vector<std::pair<std::string, CBox>>* outLinks = nullptr, bool headCut = false,
-                                  eShadow shadow = eShadow::NONE, int* padOut = nullptr, int indentPx = 0) {
-        const std::string FAMILY{Awesome::cfg().getS("plugin:awesome:notify:font")};
+                                  eShadow shadow = eShadow::NONE, int* padOut = nullptr, int indentPx = 0, const std::string& family = {}) {
+        const std::string FAMILY = family.empty() ? std::string{Awesome::cfg().getS("plugin:awesome:notify:font")} : family;
         // the lines this raster shows: a pixel budget's whole lines, or the
         // negative height's lines of one paragraph
         int       LINES  = 1;
@@ -434,7 +433,7 @@ namespace Awesome::Notify {
         const std::string& text = CUT.empty() ? fullText : CUT;
 
         std::vector<SLinkSpan> linkSpans;
-        PangoLayout*           layout = newLayout(text, pt, maxWidthPx, lineSpacing, markup, weight, indentPx, outLinks ? linkCol : nullptr, &linkSpans);
+        PangoLayout*           layout = newLayout(FAMILY, text, pt, maxWidthPx, lineSpacing, markup, weight, indentPx, outLinks ? linkCol : nullptr, &linkSpans);
         // the pixel budget is a count of WHOLE lines at this font's real
         // advance (a constant multiple of the type size drops a line)
         if (maxHeightPx < 0) {
@@ -456,7 +455,7 @@ namespace Awesome::Notify {
         // past that the markup goes, and the plain text lays out instead.
         if (markup && (W > std::max(maxWidthPx, 1) + 4 * pt || H > pango_layout_get_line_count(layout) * pt * 3 + pt)) {
             g_object_unref(layout); // owns the attr list now
-            return buildText(stripMarkupTags(text), col, pt, maxWidthPx, maxHeightPx, lineSpacing, false, weight, nullptr, nullptr, false, shadow, padOut, indentPx);
+            return buildText(stripMarkupTags(text), col, pt, maxWidthPx, maxHeightPx, lineSpacing, false, weight, nullptr, nullptr, false, shadow, padOut, indentPx, family);
         }
         if (W <= 0 || H <= 0) {
             g_object_unref(layout);
@@ -523,7 +522,7 @@ namespace Awesome::Notify {
     }};
 
     const SCachedText* cachedText(const std::string& text, const CHyprColor& col, int pt, int maxWpx, int maxHpx, float lineSp, bool markup, int weight,
-                                  const CHyprColor* linkCol, bool headCut, eShadow shadow, int indentPx) {
+                                  const CHyprColor* linkCol, bool headCut, eShadow shadow, int indentPx, const std::string& family) {
         if (text.empty())
             return nullptr;
         // wide enough for every conversion at ITS widest (two 16-digit hex,
@@ -539,6 +538,7 @@ namespace Awesome::Notify {
         KEY.clear();
         KEY += text;
         KEY.append(meta, std::min<size_t>(METALEN > 0 ? (size_t)METALEN : 0, sizeof(meta) - 1));
+        KEY += family;
 
         if (const auto* HIT = texCache.find(KEY))
             return HIT;
@@ -548,11 +548,11 @@ namespace Awesome::Notify {
         SCachedText entry;
         if (linkCol) {
             std::vector<std::pair<std::string, CBox>> lrects;
-            entry.tex = buildText(text, col, pt, maxWpx, maxHpx, lineSp, markup, weight, linkCol, &lrects, false, shadow, &entry.pad, indentPx);
+            entry.tex = buildText(text, col, pt, maxWpx, maxHpx, lineSp, markup, weight, linkCol, &lrects, false, shadow, &entry.pad, indentPx, family);
             for (auto& [HREF, R] : lrects)
                 entry.links.push_back({HREF, R}); // physical px; the drawing unit descales
         } else
-            entry.tex = buildText(text, col, pt, maxWpx, maxHpx, lineSp, markup, weight, nullptr, nullptr, headCut, shadow, &entry.pad, indentPx);
+            entry.tex = buildText(text, col, pt, maxWpx, maxHpx, lineSp, markup, weight, nullptr, nullptr, headCut, shadow, &entry.pad, indentPx, family);
         return texCache.insert(KEY, std::move(entry));
     }
 
@@ -585,16 +585,17 @@ namespace Awesome::Notify {
                 paras.emplace_back(n->body, at, NL - at);
             at = NL + 1;
         }
-        int        lines  = 0;
-        const int  HEIGHT = heightBudget(std::string{Awesome::cfg().getS("plugin:awesome:notify:font")}, pt, 400, 1.1f, capPx, lines);
+        int               lines = 0;
+        const std::string FAMILY{Awesome::cfg().getS("plugin:awesome:notify:font")};
+        const int         HEIGHT = heightBudget(FAMILY, pt, 400, 1.1f, capPx, lines);
         const auto LINES  = [&](const std::string& s) {
-            PangoLayout* L = newLayout(s, pt, widthPx, 1.1f, true, 400, indentPx, linkCol, nullptr);
+            PangoLayout* L = newLayout(FAMILY, s, pt, widthPx, 1.1f, true, 400, indentPx, linkCol, nullptr);
             const auto   N = (size_t)pango_layout_get_line_count(L);
             g_object_unref(L);
             return N;
         };
         const auto FITS = [&](const std::string& s) {
-            PangoLayout* L = newLayout(s, pt, widthPx, 1.1f, true, 400, indentPx, linkCol, nullptr);
+            PangoLayout* L = newLayout(FAMILY, s, pt, widthPx, 1.1f, true, 400, indentPx, linkCol, nullptr);
             PangoRectangle log{};
             pango_layout_get_pixel_extents(L, nullptr, &log);
             g_object_unref(L);
