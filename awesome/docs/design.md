@@ -12,10 +12,12 @@ the compositor runs: same process, PluginAPI and fork headers, no FFI.
 **Fork surface used**: `monitor.blockSolitary` (paint over a fullscreen
 window), `reservedChanged`, the plugin reserved type (the bar's band),
 `fullWindowFocus` keeping its reason across workspaces, compositor-minted
-activation tokens, the born-fullscreen float's windowed-size ask.
+activation tokens, the born-fullscreen float's windowed-size ask, the
+shadow's cutout box (`renderRoundedShadow`: a drop kept clear of its
+glass), blur `highlights` (the Frost look).
 **Fork fixes assumed**: activation as urgency, the CSD content frame, the
-true maximize state, popup positions in window-geometry space, the
-session-lock grab check.
+true maximize state, popup positions in window-geometry space, a claimed
+motion's position (the bar and cards hear the pointer leave).
 
 ## Modules
 
