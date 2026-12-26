@@ -90,7 +90,7 @@ NPID="$(head -1 "${XDG_RUNTIME_DIR:?}/hypr/$SIG/hyprland.lock" 2>/dev/null)"
 grep -Fzxq -- "AW_GATE_NESTED=1" "/proc/$NPID/environ" 2>/dev/null || { echo "check: $SIG is not a harness nested" >&2; exit 1; }
 [[ "$WL" =~ ^wayland-[0-9]+$ && "$WL" != "${WAYLAND_DISPLAY:-}" ]] || { echo "check: no nested display" >&2; exit 1; }
 
-hq() { hyprctl -i "$SIG" "$@"; }
+hq() { timeout 10 hyprctl -i "$SIG" "$@"; } # bounded: a wedged nested fails the check, not hangs it
 dsp() { hq dispatch "$1" >/dev/null 2>&1; }
 vptr() { WAYLAND_DISPLAY="$WL" "$REPO/devtools/vptr" "$MON_W" "$MON_H" >/dev/null 2>&1; }
 until_ok() { # until_ok <seconds> <cmd...>
@@ -935,9 +935,8 @@ EV="$(events a "$AM")"
 regex "$EV" '^enter motion( motion)* button button leave$' && ok "  an enter, motions, the click and the leave" || bad "  events: $EV"
 N="$(rose "$T/linger.png" "$GGX" "$GGY")"
 ((N >= 200)) && ok "  the cursor drawn as it lands ($N px)" || bad "  no cursor as it lands: $N px"
-sleep 2 # past the linger and the fade
-fullcap "$T/faded.png" || bad "no capture after the fade"
-expect "  then faded" "$(rose "$T/faded.png" "$GGX" "$GGY")" 0
+faded() { fullcap "$T/faded.png" && [[ "$(rose "$T/faded.png" "$GGX" "$GGY")" == 0 ]]; } # past the linger and the fade
+until_ok 4 faded && ok "  then faded" || bad "  never faded: $(rose "$T/faded.png" "$GGX" "$GGY") px"
 AM="$(lines "$T/a.wl")"
 expect "a stroke: 50px" "$(click scroll "address:$A" $(at blue) down 50px)" ok
 until_ok 3 idle || true
