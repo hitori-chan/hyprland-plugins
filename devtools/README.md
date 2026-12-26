@@ -1,6 +1,6 @@
 # devtools
 
-The Wayland fixtures and D-Bus fakes the nested gate and vclick's check
+The Wayland fixtures and D-Bus fakes the nested gate and click's check
 drive ([testing](../awesome/docs/testing.md)). Binaries and protocol glue
 are build artifacts, from the fork's protocol XML (xdg-shell from the
 system's wayland-protocols):

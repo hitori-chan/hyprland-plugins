@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # sweep.sh BASE TIP [WORKERS] — at every commit in BASE..TIP each plugin
-# (awesome, vclick) builds (the release variant) and passes its
+# (awesome, click) builds (the release variant) and passes its
 # `make test`, against the fork headers the gate staged (`gate.sh -s`:
 # $HYPR_GATE_TMP/fork-pkg). Run it before a push, after a history rewrite.
 #
 # Fast by construction, never by checking less:
 #  - a plugin at a commit is keyed by its build inputs (its directory
-#    minus the docs; awesome's minus the gate, vclick's minus its nested
+#    minus the docs; awesome's minus the gate, click's minus its nested
 #    check), the staged version.h and the compiler; a key that passed once
 #    (this run or an earlier one) is skipped: same inputs, same result
 #  - compiles go through ccache when it is installed: a translation unit
@@ -37,7 +37,7 @@ mkdir -p "$ROOT" && touch "$OK"
 
 SALT="$(sha1sum < "$PKG/include/hyprland/src/version.h")$(g++ -dumpfullversion)"
 key() { # key <commit> <plugin>: ls-tree takes no exclude pathspec, so filter its "<mode> <type> <id>\t<path>" lines
-	{ git -C "$REPO" ls-tree -r "$1" -- "$2" | grep -v -e $'\tawesome/gate/' -e $'\tvclick/check.sh$' -e '\.md$'; echo "$2 $SALT"; } | sha1sum | cut -c1-40
+	{ git -C "$REPO" ls-tree -r "$1" -- "$2" | grep -v -e $'\tawesome/gate/' -e $'\tclick/check.sh$' -e '\.md$'; echo "$2 $SALT"; } | sha1sum | cut -c1-40
 }
 
 declare -A seen
@@ -45,7 +45,7 @@ todo=()
 skipped=0
 mapfile -t ALL < <(git -C "$REPO" rev-list --reverse "$BASE..$TIP")
 for c in "${ALL[@]}"; do
-	for p in awesome vclick; do
+	for p in awesome click; do
 		git -C "$REPO" cat-file -e "$c:$p/Makefile" 2>/dev/null || continue
 		k=$(key "$c" "$p")
 		if grep -qx "$k" "$OK" || [[ -n "${seen[$k]:-}" ]]; then
@@ -85,7 +85,7 @@ worker() { # worker N "COMMIT PLUGIN KEY"... — in order, incremental, in its o
 			echo "$c $p FAIL build  $subj" >> "$out"
 			continue
 		fi
-		# awesome's harness prints its verdict; vclick's suites fail make
+		# awesome's harness prints its verdict; click's suites fail make
 		if ! make -C "$wt/$p" -j"$J" test > "$ROOT/sweep-w$n-test.log" 2>&1 || { [[ $p == awesome ]] && ! grep -q "ALL .* CASES PASSED" "$ROOT/sweep-w$n-test.log"; }; then
 			echo "$c $p FAIL test   $subj" >> "$out"
 			continue

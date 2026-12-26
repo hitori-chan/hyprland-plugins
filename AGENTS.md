@@ -6,9 +6,9 @@ Two native C++26 Hyprland plugins, sharing no code or state:
   notify, system). Design contract `awesome/docs/design.md`, behavior per
   module in `awesome/docs/`, testing `awesome/docs/testing.md`, the gate
   `awesome/gate/`.
-- `vclick/`: clicks, scrolls, drags or pinches inside a window without the
-  user's pointer, at the user's learned pace. Units in `vclick/vclick.hpp`,
-  behavior in `vclick/docs/`, nested check `vclick/check.sh`.
+- `click/`: clicks, scrolls, drags or pinches inside a window without the
+  user's pointer, at the user's learned pace. Units in `click/click.hpp`,
+  behavior in `click/docs/`, nested check `click/check.sh`.
 
 Test fixtures live in `devtools/`. Each plugin has its own `README.md` and
 `docs/`; the root `README.md` only lists and installs them.
@@ -20,8 +20,8 @@ line of why); prune it when the why is gone.
 
 ## Where state lives
 
-- Versions: `awesome/core/version.hpp` and `VClick::VERSION`
-  (`vclick/vclick.hpp`), each in lockstep with its `hyprpm.toml` section.
+- Versions: `awesome/core/version.hpp` and `Click::VERSION`
+  (`click/click.hpp`), each in lockstep with its `hyprpm.toml` section.
 - The fork: `git log` in `~/repo/Hyprland`; every history rewrite leaves a
   pushed backup tag (`pre-bump-*`, `pre-rewrite-*`).
 - Open issues: `TODO.md` (local; delete an item to close it). A phase's
@@ -67,8 +67,8 @@ compositor is built from.
   Hyprland's inline globals must stay unified for `dlopen`.
 - Builds stamp their target (compiler, flags, the headers' `version.h`):
   another header set rebuilds by itself; no `make -B`.
-- Unit tests: `make test` (both plugins). vclick's nested check: `make
-  vclick-check` (it takes the gate's lock).
+- Unit tests: `make test` (both plugins). click's nested check: `make
+  click-check` (it takes the gate's lock).
 
 ## The gate
 
@@ -215,7 +215,7 @@ window policy; notification input beats the window below), agreeing with
 ## Git and versions
 
 - One logical change per commit; imperative `scope: summary` subject of
-  about 50 characters; scopes `awesome:`, `vclick:`, `devtools:`, `docs:`,
+  about 50 characters; scopes `awesome:`, `click:`, `devtools:`, `docs:`,
   `build:`, `all:`. No versions in subjects, no `Co-Authored-By`.
 - Versions are MAJOR.MINOR.PATCH (redesign / feature / fix), in lockstep
   with `hyprpm.toml`.

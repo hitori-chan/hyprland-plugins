@@ -7,7 +7,7 @@ upstream Hyprland: they are built against its exact commit).
 | Plugin | What it does |
 |---|---|
 | [awesome](awesome/README.md) | an AwesomeWM-flavoured shell: bar, launcher, window policy, notifications, system keys |
-| [vclick](vclick/README.md) | click, scroll, drag or pinch inside a window without the user's mouse, gliding there at the user's own pace |
+| [click](click/README.md) | click, scroll, drag or pinch inside a window without the user's mouse, gliding there at the user's own pace |
 
 ## Install
 
@@ -15,7 +15,7 @@ upstream Hyprland: they are built against its exact commit).
 hyprpm update --hl-url https://github.com/hitori-chan/Hyprland
 hyprpm add https://github.com/hitori-chan/hyprland-plugins
 hyprpm enable awesome
-hyprpm enable vclick    # optional, independent of awesome
+hyprpm enable click    # optional, independent of awesome
 ```
 
 ## Development
@@ -24,7 +24,7 @@ hyprpm enable vclick    # optional, independent of awesome
 make                # both plugins
 make test           # both plugins' unit tests
 make gate ARGS=…    # awesome's nested gate
-make vclick-check   # vclick's nested check
+make click-check   # click's nested check
 ```
 
 Contributors and coding agents start at [`AGENTS.md`](AGENTS.md).

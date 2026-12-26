@@ -1,5 +1,5 @@
 # Two independent plugins, each its own load: awesome (the shell) and
-# vclick (clicks without the user's pointer). Neither depends on the
+# click (clicks without the user's pointer). Neither depends on the
 # other: there is no inter-plugin order to encode.
 # No commit_pins: one Hyprland (the hitori-chan/Hyprland fork), so hyprpm
 # builds the default branch.
@@ -15,9 +15,9 @@ authors     = ["hitori"]
 output      = "awesome/awesome.so"
 build       = ["make -C awesome all"]
 
-[vclick]
+[click]
 description = "click, scroll, drag or pinch inside a window without the user's pointer"
 version     = "3.0.1"
 authors     = ["hitori"]
-output      = "vclick/vclick.so"
-build       = ["make -C vclick all"]
+output      = "click/click.so"
+build       = ["make -C click all"]
