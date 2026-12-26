@@ -26,7 +26,8 @@ headers and `test/stubs.cpp` supplies their symbols. It covers the
 bounded types, box math, the config schema, store and option admission,
 wpctl parsing, `Exec=` and launcher quoting, text cutting, the process
 runner under the compositor's signal state, the icon-cache reader, the
-glyph shapes, the battery's raster and note, and the chat transcript.
+glyph shapes, the battery's raster and note, the chat transcript, and
+the notification hints' types.
 
 ## The gate
 

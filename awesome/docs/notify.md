@@ -256,13 +256,14 @@ words).
   `image_data` / `icon_data`; `image-path` / `image_path`;
   `desktop-entry`; `resident`; `transient`; `sound-file`, `sound-name`,
   `suppress-sound`; `x-canonical-append`; `x-notify-group-key` (≤ 512
-  bytes). Booleans may come as bool, int, byte or string. Unknown types
+  bytes). Booleans may come as bool, any integer (non-zero is true) or
+  the strings true/false, yes/no, 1/0; numbers as any integer. Unknown types
   are ignored, as are hints and action strings past the 64th.
 - **Conversation hints** (the plain name first, then the `x-notify-`
   alias): `conversation-id`, `conversation-title`, `conversation-kind`
   (`one-to-one` or `group`), `sender-id`, `sender-name`, `message-id`,
   `message-time` (int64 ms; alias `x-notify-message-timestamp`),
-  `message-historic` (bool, or `true`/`false`, `yes`/`no`, `1`/`0`),
+  `message-historic` (a boolean),
   `unread-count` (uint, capped at 999).
 - **Bounds**: a `Notify` too large to read within the daemon's bounds
   is refused with a D-Bus error instead of stalling the compositor

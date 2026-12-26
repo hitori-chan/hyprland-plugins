@@ -14,6 +14,7 @@
 // is one predicate — vanishes() — and it MUST stay the same set everywhere,
 // or a suppressed banner strands a card no sweep will ever reach.
 
+#include "hints.hpp"
 #include "model.hpp"
 #include "textcut.hpp"
 #include "transcript.hpp"
@@ -267,33 +268,6 @@ namespace Awesome::Notify {
                 if (!N->waiting && !offShade(N))
                     return collapsedLine(N);
             return {};
-        }
-
-        // A boolean hint as clients actually send it: bool, but also an int
-        // or byte (`notify-send -h int:transient:1` is the common idiom) or
-        // a string. nullopt when absent or of no such type.
-        static std::optional<bool> hintFlag(const std::map<std::string, sdbus::Variant>& hints, const char* key) {
-            const auto IT = hints.find(key);
-            if (IT == hints.end())
-                return std::nullopt;
-            const auto& V = IT->second;
-            try {
-                if (V.containsValueOfType<bool>())
-                    return V.get<bool>();
-                if (V.containsValueOfType<int32_t>())
-                    return V.get<int32_t>() != 0;
-                if (V.containsValueOfType<uint32_t>())
-                    return V.get<uint32_t>() != 0;
-                if (V.containsValueOfType<uint8_t>())
-                    return V.get<uint8_t>() != 0;
-                if (V.containsValueOfType<int64_t>())
-                    return V.get<int64_t>() != 0;
-                if (V.containsValueOfType<std::string>()) {
-                    const auto S = V.get<std::string>();
-                    return !S.empty() && S != "false" && S != "0";
-                }
-            } catch (...) {}
-            return std::nullopt;
         }
 
         // at most coalesce_popups live popups per app: do other cards already
@@ -902,95 +876,31 @@ namespace Awesome::Notify {
             // Two hints are read before the main parse: the merge decision
             // below needs the grouping key and the category before there is
             // a card to hang them on.
-            const auto strHint = [&](const char* key) -> std::string {
-                if (const auto IT = hints.find(key); IT != hints.end())
-                    try {
-                        return IT->second.get<std::string>();
-                    } catch (...) {}
-                return "";
-            };
+            const auto strHint = [&](const char* key) -> std::string { return Hints::text(hints, key).value_or(""); };
             // typed hint readers: nullopt = absent (or unparseable), and
             // "sent but empty" stays distinct — a replace that clears a
             // conversation-id must tear the conversation state down. An
             // over-cap opaque id is REJECTED, not clipped: a truncated id
-            // would merge two different chats.
+            // would merge two different chats. The x-notify- alias answers
+            // only when the plain name is absent.
+            const auto aliased = [&](auto read, const char* key, const char* alias) {
+                auto v = read(key);
+                if (!v && alias)
+                    v = read(alias);
+                return v;
+            };
             const auto optStrHint = [&](const char* key, const char* alias, size_t cap, bool opaque = false) -> std::optional<std::string> {
-                const auto LOOK = [&](const char* K) -> std::optional<std::string> {
-                    const auto IT = hints.find(K);
-                    if (IT == hints.end())
-                        return std::nullopt;
-                    try {
-                        const auto value = IT->second.get<std::string>();
-                        if (opaque && value.size() > cap)
+                return aliased(
+                    [&](const char* K) -> std::optional<std::string> {
+                        auto value = Hints::text(hints, K);
+                        if (!value || (opaque && value->size() > cap))
                             return std::nullopt;
-                        return opaque ? value : clipUtf8(value, cap);
-                    } catch (...) {}
-                    return std::nullopt;
-                };
-                if (const auto V = LOOK(key); V)
-                    return V;
-                return alias ? LOOK(alias) : std::nullopt;
+                        return opaque ? std::move(value) : std::optional{clipUtf8(std::move(*value), cap)};
+                    },
+                    key, alias);
             };
-            const auto optBoolHint = [&](const char* key, const char* alias) -> std::optional<bool> {
-                const auto LOOK = [&](const char* K) -> std::optional<bool> {
-                    const auto IT = hints.find(K);
-                    if (IT == hints.end())
-                        return std::nullopt;
-                    try {
-                        return IT->second.get<bool>();
-                    } catch (...) {
-                        try {
-                            const auto S = IT->second.get<std::string>();
-                            if (S == "1" || S == "true" || S == "yes")
-                                return true;
-                            if (S == "0" || S == "false" || S == "no")
-                                return false;
-                        } catch (...) {}
-                    }
-                    return std::nullopt;
-                };
-                if (const auto V = LOOK(key); V)
-                    return V;
-                return alias ? LOOK(alias) : std::nullopt;
-            };
-            const auto optU32Hint = [&](const char* key, const char* alias) -> std::optional<uint32_t> {
-                const auto LOOK = [&](const char* K) -> std::optional<uint32_t> {
-                    const auto IT = hints.find(K);
-                    if (IT == hints.end())
-                        return std::nullopt;
-                    try {
-                        return IT->second.get<uint32_t>();
-                    } catch (...) {
-                        try {
-                            return (uint32_t)std::max<int32_t>(0, IT->second.get<int32_t>());
-                        } catch (...) {}
-                    }
-                    return std::nullopt;
-                };
-                if (const auto V = LOOK(key); V)
-                    return V;
-                return alias ? LOOK(alias) : std::nullopt;
-            };
-            const auto optI64Hint = [&](const char* key, const char* alias) -> std::optional<int64_t> {
-                const auto LOOK = [&](const char* K) -> std::optional<int64_t> {
-                    const auto IT = hints.find(K);
-                    if (IT == hints.end())
-                        return std::nullopt;
-                    try {
-                        return IT->second.get<int64_t>();
-                    } catch (...) {
-                        try {
-                            const auto VALUE = IT->second.get<uint64_t>();
-                            if (VALUE <= (uint64_t)std::numeric_limits<int64_t>::max())
-                                return (int64_t)VALUE;
-                        } catch (...) {}
-                    }
-                    return std::nullopt;
-                };
-                if (const auto V = LOOK(key); V)
-                    return V;
-                return alias ? LOOK(alias) : std::nullopt;
-            };
+            const auto optBoolHint = [&](const char* key, const char* alias) { return aliased([&](const char* K) { return Hints::flag(hints, K); }, key, alias); };
+            const auto optIntHint  = [&](const char* key, const char* alias) { return aliased([&](const char* K) { return Hints::integer(hints, K); }, key, alias); };
 
             const std::string DESKTOP = clipUtf8(strHint("desktop-entry"), MAX_SOURCE_BYTES);
             // grouping identity; control bytes out — the stack key joins
@@ -1013,9 +923,9 @@ namespace Awesome::Notify {
             const auto        SENDER_NAME_HINT    = optStrHint("sender-name", "x-notify-sender-name", MAX_SENDER_NAME_BYTES);
             const auto        MESSAGE_ID_HINT     = optStrHint("message-id", "x-notify-message-id", MAX_MESSAGE_ID_BYTES, true);
             const auto        DECLARED_GROUP_HINT = optStrHint("x-notify-group-key", nullptr, MAX_CONV_ID_BYTES, true);
-            const auto        UNREAD_HINT         = optU32Hint("unread-count", "x-notify-unread-count");
+            const auto        UNREAD_HINT         = optIntHint("unread-count", "x-notify-unread-count").transform([](int64_t v) { return (uint32_t)std::clamp<int64_t>(v, 0, UINT32_MAX); });
             const auto        HISTORIC_HINT       = optBoolHint("message-historic", "x-notify-message-historic");
-            const auto        MESSAGE_TIME_HINT   = optI64Hint("message-time", "x-notify-message-timestamp");
+            const auto        MESSAGE_TIME_HINT   = optIntHint("message-time", "x-notify-message-timestamp");
             const std::string CONV_ID        = CONV_ID_HINT ? *CONV_ID_HINT : std::string{};
             const std::string MESSAGE_ID     = MESSAGE_ID_HINT ? *MESSAGE_ID_HINT : std::string{};
             const std::string SENDER_NAME    = SENDER_NAME_HINT ? Parse::oneLine(Parse::sanitizeMarkup(*SENDER_NAME_HINT)) : std::string{};
@@ -1032,7 +942,7 @@ namespace Awesome::Notify {
             // or the room — and x-canonical-append). Cards that vanish never
             // merge (a suppressed banner would strand them), nor does the OSD
             // band.
-            const bool CANONICAL_APPEND = hintFlag(hints, "x-canonical-append").value_or(false);
+            const bool CANONICAL_APPEND = Hints::flag(hints, "x-canonical-append").value_or(false);
             // the CLIPPED summary, as stored: the raw one was both unbounded
             // work and never equal past the clip
             const auto SUMKEY = Parse::oneLine(Parse::sanitizeMarkup(SUM, false, /*plainText=*/true));
@@ -1256,14 +1166,8 @@ namespace Awesome::Notify {
             n->imageRetry.clear();
             n->identityRetry = false;
 
-            if (const auto IT = hints.find("urgency"); IT != hints.end())
-                try {
-                    n->urgency = IT->second.get<uint8_t>();
-                } catch (...) {
-                    try {
-                        n->urgency = (uint8_t)std::clamp(IT->second.get<int32_t>(), 0, 2);
-                    } catch (...) {}
-                }
+            if (const auto U = Hints::integer(hints, "urgency"))
+                n->urgency = (uint8_t)std::clamp<int64_t>(*U, 0, 2);
             // DND holds a re-arrival as it holds a new one (a replace or a
             // conversation merge re-alerts otherwise): a card already shown —
             // a banner, or a row in the shade — is updated in place, silently,
@@ -1276,14 +1180,8 @@ namespace Awesome::Notify {
             }
             if (n->waiting && n->urgency >= 2)
                 n->waiting = false; // critical bypasses DND
-            if (const auto IT = hints.find("value"); IT != hints.end())
-                try {
-                    n->progress = std::clamp(IT->second.get<int32_t>(), 0, 100);
-                } catch (...) {
-                    try {
-                        n->progress = (int)std::min(IT->second.get<uint32_t>(), 100u);
-                    } catch (...) {}
-                }
+            if (const auto V = Hints::integer(hints, "value"))
+                n->progress = (int)std::clamp<int64_t>(*V, 0, 100);
 
             // The icon anatomy (docs/notify.md): the CONTENT image
             // (image-data / image-path) owns the icon column; the IDENTITY
@@ -1298,10 +1196,8 @@ namespace Awesome::Notify {
             if (!n->hasPixels) {
                 std::string cand;
                 for (const auto* KEY : {"image-path", "image_path"})
-                    if (const auto IT = hints.find(KEY); IT != hints.end() && cand.empty())
-                        try {
-                            cand = IT->second.get<std::string>();
-                        } catch (...) {}
+                    if (cand.empty())
+                        cand = Hints::text(hints, KEY).value_or("");
                 if (!cand.empty())
                     cand = clipUtf8(std::move(cand), MAX_SOURCE_BYTES);
                 bool deferred = false;
@@ -1352,8 +1248,8 @@ namespace Awesome::Notify {
             if (!EXISTING || actionTarget(*n) != ACT_BEFORE)
                 n->actRev = n->rev;
 
-            n->resident    = hintFlag(hints, "resident").value_or(false);
-            n->transient   = hintFlag(hints, "transient").value_or(false);
+            n->resident    = Hints::flag(hints, "resident").value_or(false);
+            n->transient   = Hints::flag(hints, "transient").value_or(false);
 
             // Conversation identity (an fd.o category or a stable
             // conversation-id) outranks ordinary cards and keeps every chat
@@ -1409,18 +1305,9 @@ namespace Awesome::Notify {
                 // a coalesced or DND-quiet arrival announces itself neither,
                 // nor does a silenced app or a muted chat; the hint can only
                 // add silence, never lift ours
-                const bool  suppress = COALESCED || quiet || Policy::soundsOff(*n) || hintFlag(hints, "suppress-sound").value_or(false);
-                std::string soundFile, soundName;
-                if (const auto IT = hints.find("sound-file"); IT != hints.end())
-                    try {
-                        soundFile = IT->second.get<std::string>();
-                    } catch (...) {}
-                if (const auto IT = hints.find("sound-name"); IT != hints.end())
-                    try {
-                        soundName = IT->second.get<std::string>();
-                    } catch (...) {}
-                soundFile = clipUtf8(std::move(soundFile), MAX_SOURCE_BYTES);
-                soundName = clipUtf8(std::move(soundName), MAX_SOURCE_BYTES);
+                const bool  suppress = COALESCED || quiet || Policy::soundsOff(*n) || Hints::flag(hints, "suppress-sound").value_or(false);
+                std::string soundFile = clipUtf8(Hints::text(hints, "sound-file").value_or(""), MAX_SOURCE_BYTES);
+                std::string soundName = clipUtf8(Hints::text(hints, "sound-name").value_or(""), MAX_SOURCE_BYTES);
                 soundFile = Parse::fileUriPath(std::move(soundFile));
                 const std::string CMD{Awesome::cfg().getS("plugin:awesome:notify:sound_command")};
                 if (!suppress && !CMD.empty()) {

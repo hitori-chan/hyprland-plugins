@@ -116,7 +116,7 @@ TEST_INCLUDES := $(filter -I%,$(HL_CFLAGS))
 	$(CCACHE) $(CXX) -std=c++26 -Wall -MMD -MP -I.. -I. $(TEST_INCLUDES) -c $< -o $@
 
 .build-test/awesome-test: $(TEST_OBJS)
-	$(CXX) $(TEST_OBJS) -o $@ $(shell pkg-config --libs librsvg-2.0)
+	$(CXX) $(TEST_OBJS) -o $@ $(shell pkg-config --libs librsvg-2.0 sdbus-c++)
 
 test: .build-test/awesome-test
 	.build-test/awesome-test

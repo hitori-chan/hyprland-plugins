@@ -15,6 +15,7 @@ int main() {
         {"glyph", test_glyph},
         {"battery", test_battery},
         {"transcript", test_transcript},
+        {"hints", test_hints},
     };
     for (const auto& C : CASES)
         std::printf("[case] %s\n", C.name), C.fn();
