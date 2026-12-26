@@ -48,6 +48,8 @@ usage: gate.sh [-s FORK-DIR] [-b TIER|LIST] [-k LIST] [-p TRACE] [compositor-bin
   -k LIST   comma-separated batteries to SKIP from the selected set
   -p TRACE  trace the batteries' wall time into TRACE; gate/profile.py
             TRACE names the lines it went to
+  compositor-bin  default: DIR/build/Hyprland with -s, else $HYPR_BIN,
+            else the Hyprland on PATH
 EOF
 }
 
@@ -145,7 +147,7 @@ HARNESS_CLEANED=0
 # shellcheck source=awesome/gate/harness.sh
 source "$GATE_DIR/harness.sh"
 [[ -z "$FORK_SRC" ]] || stage_fork "$FORK_SRC" || exit 2
-[[ -n "$BIN" ]] || BIN=${HYPR_BIN:-/usr/local/bin/Hyprland}
+[[ -n "$BIN" ]] || BIN=${HYPR_BIN:-$(command -v Hyprland)}
 # Scenario modules execute their checks immediately. Install the cleanup
 # owner before any module can create a compositor or fixture.
 trap cleanup_harness EXIT

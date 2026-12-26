@@ -66,7 +66,7 @@ HARNESS_CLEANED=0
 # shellcheck source=awesome/gate/harness.sh
 source "$GATE_DIR/harness.sh"
 [[ -z "$FORK_SRC" ]] || stage_fork "$FORK_SRC" || exit 2
-[[ -n "$BIN" ]] || BIN=${HYPR_BIN:-/usr/local/bin/Hyprland}
+[[ -n "$BIN" ]] || BIN=${HYPR_BIN:-$(command -v Hyprland)}
 trap cleanup_harness EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM

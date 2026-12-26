@@ -33,7 +33,7 @@ T=/tmp/hypr-gate/click
 rm -rf "$T" && mkdir -p "$T"
 [[ -f "$HERE/click.so" ]] || { echo "check: build first: make -C click" >&2; exit 2; }
 # the plugin loads only into the commit its headers name
-BIN="${HYPR_BIN:-/usr/local/bin/Hyprland}"
+BIN="${HYPR_BIN:-$(command -v Hyprland)}"
 WANT=$("$BIN" --version | sed -n 's/.* at commit \([0-9a-f]\{40\}\).*/\1/p')
 grep -aq "${WANT:-unknown}" "$HERE/click.so" || {
 	echo "check: click.so is not built for $BIN (${WANT:-no commit}): build it against that fork's headers (PKG_CONFIG_PATH)" >&2

@@ -32,7 +32,7 @@ CFG="${HYPR_CFG:-$HERE/nested.lua}"
 # $1 (a manual launch) overrides HYPR_BIN; the harness passes HYPR_BIN and no
 # argument. Refusing a missing binary keeps a mistyped path from silently
 # launching the installed one.
-BIN="${1:-${HYPR_BIN:-/usr/local/bin/Hyprland}}"
+BIN="${1:-${HYPR_BIN:-$(command -v Hyprland)}}"
 [[ -x "$BIN" ]] || { echo "launch: no such binary: $BIN" >&2; exit 1; }
 # the nested's stdout/stderr: the boot lines before the config turns stdout
 # logging off, plus crash output. Its real log is the instance's

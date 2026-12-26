@@ -3,7 +3,7 @@
 ## Build
 
 ```sh
-make -C click       # click.so against the installed fork's headers (/usr/local)
+make -C click       # click.so against the installed fork's headers
 make -C click test  # headless unit cases: hyprutils only
 ```
 
@@ -38,11 +38,13 @@ rebuilds by itself. Compiles go through `$(CCACHE)` when set.
 make click-check    # or: make -C click && bash click/check.sh
 ```
 
-A nested Hyprland (`HYPR_BIN`, default `/usr/local/bin/Hyprland`) with
+A nested Hyprland (`HYPR_BIN`, default the one on `PATH`) with
 only `click` loaded, in the gate's private host (`awesome/gate/launch.sh`)
 under the gate's lock and memory cap; the live session is never touched.
 A `click.so` built for another commit's headers is refused before the
-launch. Clients: two traced GTK3 windows (`devtools/gtkgrid.py`), A the
+launch. An uninstalled fork build: a gate run with `-s DIR` stages its
+headers, then `PKG_CONFIG_PATH=/tmp/hypr-gate/fork-pkg/share/pkgconfig
+HYPR_BIN=DIR/build/Hyprland FORK_SRC=DIR make click-check`. Clients: two traced GTK3 windows (`devtools/gtkgrid.py`), A the
 target with a custom cursor, B covering A's lower right;
 `devtools/vptr` and `devtools/vkbd` are the user's mouse and keyboard.
 
