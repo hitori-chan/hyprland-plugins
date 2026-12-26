@@ -247,8 +247,8 @@ click() { hq click "$@" 2>&1; }
 # --- 1. the command --------------------------------------------------------
 echo "== click"
 expect "loaded" "$(hq plugin list | grep -c 'Plugin click')" 1
-expect "no arguments: usage" "$(click | head -1 | cut -c1-13)" "usage: click"
-expect "no verb: usage" "$(click "address:$A" 10 10 | head -1 | cut -c1-13)" "usage: click"
+expect "no arguments: usage" "$(click | head -1 | cut -d" " -f1-2)" "usage: click"
+expect "no verb: usage" "$(click "address:$A" 10 10 | head -1 | cut -d" " -f1-2)" "usage: click"
 expect "unknown window" "$(click click address:0x1 10 10)" "error: window not found"
 expect "outside the window" "$(click click "address:$A" 5000 10 | sed 's/ (.*//')" "error: 5000,10 is outside the window"
 expect "unknown option" "$(click click "address:$A" 10 10 thumb | head -1)" "error: 'thumb' is not an option of click"
@@ -262,8 +262,8 @@ expect "a target's size bound" "$(click click "address:$A" 10 10 size:2 | head -
 expect "status: idle" "$(click status)" idle
 expect "where: nowhere yet" "$(click where)" nowhere
 expect "human is the default mode" "$(click mode)" human
-expect "a bad mode" "$(click mode fly | head -1 | cut -c1-13)" "usage: click"
-expect "no old mode" "$(click mode tap | head -1 | cut -c1-13)" "usage: click"
+expect "a bad mode" "$(click mode fly | head -1 | cut -d" " -f1-2)" "usage: click"
+expect "no old mode" "$(click mode tap | head -1 | cut -d" " -f1-2)" "usage: click"
 expect "no old way there" "$(click click "address:$A" 10 10 jump | head -1)" "error: 'jump' is not an option of click"
 expect "a style once" "$(click click "address:$A" 10 10 human performance | head -1)" "error: 'performance': that option is given twice"
 expect "a bare 0x address is an address" "$(click image "$A")" "$(click image "address:$A")"
@@ -403,7 +403,7 @@ expect "lua: a click is true" "$(lua "hl.plugin.click.click('address:$A', $(at r
 until_ok 3 more a HIT red "$n" && ok "  A hit red" || bad "  A never hit red"
 expect "an unknown key" "$(click key "address:$A" NoSuchKey | head -1)" "error: 'NoSuchKey' is not a key"
 expect "an unknown modifier" "$(click key "address:$A" a hyper | head -1)" "error: 'hyper' is not a modifier"
-expect "a key needs its key" "$(click key "address:$A" | head -1 | cut -c1-13)" "usage: click"
+expect "a key needs its key" "$(click key "address:$A" | head -1 | cut -d" " -f1-2)" "usage: click"
 expect "a key to no window" "$(click key address:0x1 Next)" "error: window not found"
 
 echo "== a key into A; the user's keyboard is in A"
