@@ -146,7 +146,7 @@ change.
 ## The launcher
 
 awesome's Mod+P prompt (`hl.plugin.awesome.menubar()`), dmenu-style: a
-glass strip under the bar with "Run:" (or the open category), the query
+glass strip flush under the bar with "Run:" (or the open category), the query
 and an accent caret, then the matches 20 px apart (16 px icon, name).
 The selection is the accent name on a flat cell. The cards sit below the
 open strip.

@@ -609,12 +609,24 @@ mb_full() { band_above "$1" 200 && [[ "$(menubar_band "$1")" == "${MB_LAST:-}" ]
 shot_until 4 "$STATE/menubar-open.png" mb_full "$STATE/menubar-open.png"
 MB_OPEN="$(menubar_band "$STATE/menubar-open.png")"
 chk "menubar: the prompt opens below the strip" test "$MB_OPEN" -gt 200
-# the pick is awesome's: the bar's flat cell (white 8 %) from under the
-# hairline (rows 29..30 lie above the icons and the text, and above where a
-# 22 px pill would start), its name in accent (the caret alone is ~15 px)
+# the pick is awesome's: the bar's flat cell (white 8 %) the strip's height
+# (rows 29..30 lie above the icons and the text, and above where a 22 px
+# pill would start), its name in accent (the caret alone is ~15 px)
 mb_pick() { (($(lift_px "$1" 0 "$MON_W" 29 31) > 60 && $(accent_px "$1" 0 "$MON_W" 29 56) > 40)); }
 chk "menubar: the pick is the accent on a flat cell" mb_pick "$STATE/menubar-open.png" ||
 	echo "menubar: the pick's cell $(lift_px "$STATE/menubar-open.png" 0 "$MON_W" 29 31) px, accent $(accent_px "$STATE/menubar-open.png" 0 "$MON_W" 29 56) px" >&2
+# no seam where it meets the bar: its top row lifts over the bar's last only
+# under the pick's cell (a hairline lifts the whole width)
+seam_px() {
+	python3 - "$1" <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('L'); px = im.load()
+print(sum(1 for x in range(im.size[0]) if px[x, 28] > px[x, 27] + 12))
+PY
+}
+chk "menubar: the strip meets the bar with no hairline" test "$(seam_px "$STATE/menubar-open.png")" -lt $((MON_W / 2)) ||
+	echo "menubar: the seam row lifted over $(seam_px "$STATE/menubar-open.png") px" >&2
 # type a filter: the completion list narrows (fewer labels in the band)
 printf 'tap c\ntap a\ntap l\ntap c\n' | vk
 chk "menubar: typing filters the completion list (the band narrows)" \

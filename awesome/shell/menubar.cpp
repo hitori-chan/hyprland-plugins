@@ -906,10 +906,9 @@ namespace Awesome::Shell {
             const CHyprColor COLBG = color(cfg().getColor("plugin:awesome:theme:col_glass")), COLFG = color(cfg().getColor("plugin:awesome:shell:col_fg")),
                              COLFOCUS = color(cfg().getColor("plugin:awesome:shell:col_focus"));
 
-            // the bar's own glass, a hairline where it meets the bar
+            // the bar's own glass, meeting the bar with no seam
             const double MY = PAINT.mb.y + PAINT.h;
             PAINT.glass(CBox{PAINT.mb.x, MY, PAINT.mb.w, PAINT.h}, COLBG);
-            PAINT.rect(CBox{PAINT.mb.x, MY, PAINT.mb.w, 1.0 / PAINT.scale}, Awesome::tHairline());
 
             double px = PAINT.mb.x + 8;
 
@@ -1020,12 +1019,11 @@ namespace Awesome::Shell {
 
                     // the pick, as awesome's menubar: its name the accent on
                     // the bar's flat cell (bg_focus), 6 px past its icon and
-                    // its name, the strip's height under the hairline
+                    // its name, the strip's height
                     const bool PICK = i == Menubar::sel;
                     if (PICK) {
                         constexpr double PICK_PAD = 6;
-                        const double     HAIR     = 1.0 / PAINT.scale;
-                        PAINT.rect(CBox{px - PICK_PAD, MY + HAIR, W + 2 * PICK_PAD, PAINT.h - HAIR}, Awesome::tCell());
+                        PAINT.rect(CBox{px - PICK_PAD, MY, W + 2 * PICK_PAD, PAINT.h}, Awesome::tCell());
                     }
                     if (const auto ITEX = entryIcon(i); ITEX && ITEX->m_texID != 0)
                         PAINT.texFit(ITEX, CBox{px, MY + (PAINT.h - ICON) / 2, ICON, ICON});
