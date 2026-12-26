@@ -97,15 +97,13 @@ bluetoothd, and scratch XDG dirs. It loads Aquamarine at the fork's
   build's jobs follow the cap). A hand-run build or test goes through
   `systemd-run --user --scope -p MemoryMax=1536M -p MemorySwapMax=0`, one
   at a time. A host OOM can kill the live compositor.
-- One run at a time: gate, probe, dev loop, launch and stop share a lock
-  on `$HYPR_HARNESS`.
+- One run at a time: gate, probe, dev loop, launch, stop and click's
+  check share a lock on `$HYPR_HARNESS` (`gate/lock.sh`).
 - Never rebuild the plugin, edit a gate script or launch or stop while a
   gate runs: bash reads batteries as it goes, and the nested maps the
   `.so`.
-- Run long gates in tmux started in the current login session (an older
-  server keeps a stale environment). Scratch goes under `/tmp/hypr-gate/`,
-  runtime state under `$HYPR_HARNESS` (default
-  `~/.local/share/hypr-nested`).
+- Scratch goes under `/tmp/hypr-gate/`, runtime state under
+  `$HYPR_HARNESS` (default `~/.local/share/hypr-nested`).
 
 ## Scripts
 
@@ -127,6 +125,7 @@ Gate-build `hyprctl awesome` verbs:
 |---|---|
 | `cells` | the bar's click cells |
 | `battery-note` | the battery's note as shown |
+| `tray-menu` | the open tray menu's root rows, their dbusmenu ids |
 | `shown` | the newest card's body as drawn |
 | `capsule` | the live capsule's words |
 | `center-rows` | the open center's status line and rows |
@@ -136,6 +135,7 @@ Gate-build `hyprctl awesome` verbs:
 | `menu-at LABEL` | where the row whose label starts so sits |
 | `dnd-at` | where the center's moon sits |
 | `quiet` | the quiet state |
+| `shares` | the compositor's capture sessions, `active:N live:N` |
 | `silence-seed APPS CHATS` | that many apps silenced and chats muted (`gate-seed-*`); `0 0` drops them |
 | `busy` | wpctl commands in flight: a battery's barrier |
 | `pad NAME` | a virtual pointer stands in for the touchpad; `pad -` drops it |

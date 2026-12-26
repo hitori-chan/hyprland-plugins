@@ -89,8 +89,8 @@ HEAD` builds and unit-tests both plugins at every unpushed commit.
   nothing — no output, workspace, window, dispatch, focus, cursor,
   brightness or volume change — and reads it only for the isolation check,
   which fails when the live outputs change or a nested window shows there.
-- One run at a time, in tmux. Scratch under `/tmp/hypr-gate/` (tmpfs),
-  runtime state under `$HYPR_HARNESS` (default
+- One run at a time (`gate/lock.sh`). Scratch under `/tmp/hypr-gate/`
+  (tmpfs), runtime state under `$HYPR_HARNESS` (default
   `~/.local/share/hypr-nested`); nothing in `~`.
 - Memory is capped: every entry point runs in its own scope
   (`gate/memcap.sh`); a hand-run build or test goes through `systemd-run
